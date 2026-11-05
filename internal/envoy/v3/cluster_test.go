@@ -150,7 +150,7 @@ func TestCluster(t *testing.T) {
 				Upstream: service(s1),
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/da39a3ee5e",
+				Name:                 "default/kuard/443/c1438f2ef18e4fe45050",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -165,7 +165,7 @@ func TestCluster(t *testing.T) {
 				Protocol: "h2c",
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/f4f94965ec",
+				Name:                 "default/kuard/443/3f81ee05c11151b41804",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -190,7 +190,7 @@ func TestCluster(t *testing.T) {
 				Protocol: "h2",
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/bf1c365741",
+				Name:                 "default/kuard/443/797a85fc2bc7816a573a",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -217,7 +217,7 @@ func TestCluster(t *testing.T) {
 				Upstream: service(s2),
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/da39a3ee5e",
+				Name:                 "default/kuard/443/c1438f2ef18e4fe45050",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_STRICT_DNS),
 				LoadAssignment:       externalNameClusterLoadAssignment(service(s2)),
@@ -228,7 +228,7 @@ func TestCluster(t *testing.T) {
 				Upstream: healthcheckService(s3),
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/da39a3ee5e",
+				Name:                 "default/kuard/443/c1438f2ef18e4fe45050",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_STRICT_DNS),
 				LoadAssignment:       externalNameClusterLoadAssignment(healthcheckService(s3)),
@@ -240,7 +240,7 @@ func TestCluster(t *testing.T) {
 				DNSLookupFamily: "v4",
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/da39a3ee5e",
+				Name:                 "default/kuard/443/c1438f2ef18e4fe45050",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_STRICT_DNS),
 				LoadAssignment:       externalNameClusterLoadAssignment(service(s2)),
@@ -253,7 +253,7 @@ func TestCluster(t *testing.T) {
 				DNSLookupFamily: "v6",
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/da39a3ee5e",
+				Name:                 "default/kuard/443/c1438f2ef18e4fe45050",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_STRICT_DNS),
 				LoadAssignment:       externalNameClusterLoadAssignment(service(s2)),
@@ -266,7 +266,7 @@ func TestCluster(t *testing.T) {
 				DNSLookupFamily: "auto",
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/da39a3ee5e",
+				Name:                 "default/kuard/443/c1438f2ef18e4fe45050",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_STRICT_DNS),
 				LoadAssignment:       externalNameClusterLoadAssignment(service(s2)),
@@ -279,7 +279,7 @@ func TestCluster(t *testing.T) {
 				DNSLookupFamily: "all",
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/da39a3ee5e",
+				Name:                 "default/kuard/443/c1438f2ef18e4fe45050",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_LOGICAL_DNS),
 				LoadAssignment:       externalNameClusterLoadAssignment(service(s2)),
@@ -292,7 +292,7 @@ func TestCluster(t *testing.T) {
 				// DNSLookupFamily: "auto",
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/da39a3ee5e",
+				Name:                 "default/kuard/443/c1438f2ef18e4fe45050",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_STRICT_DNS),
 				LoadAssignment:       externalNameClusterLoadAssignment(service(s2)),
@@ -305,7 +305,7 @@ func TestCluster(t *testing.T) {
 				Protocol: "tls",
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/4929fca9d4",
+				Name:                 "default/kuard/443/69dd9ec532a697347f9b",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -324,7 +324,7 @@ func TestCluster(t *testing.T) {
 				SNI:      "projectcontour.local",
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/a996a742af",
+				Name:                 "default/kuard/443/e85a402bb6b6b4916d43",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_STRICT_DNS),
 				LoadAssignment:       externalNameClusterLoadAssignment(service(svcExternal, "tls")),
@@ -345,7 +345,7 @@ func TestCluster(t *testing.T) {
 				},
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/62d1f9ad02",
+				Name:                 "default/kuard/443/8303899491fd1ac057f5",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -382,7 +382,7 @@ func TestCluster(t *testing.T) {
 				},
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/62d1f9ad02",
+				Name:                 "default/kuard/443/8303899491fd1ac057f5",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -423,7 +423,7 @@ func TestCluster(t *testing.T) {
 				},
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/da39a3ee5e",
+				Name:                 "default/kuard/443/c1438f2ef18e4fe45050",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -457,7 +457,7 @@ func TestCluster(t *testing.T) {
 				},
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/da39a3ee5e",
+				Name:                 "default/kuard/443/c1438f2ef18e4fe45050",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -491,7 +491,7 @@ func TestCluster(t *testing.T) {
 				},
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/da39a3ee5e",
+				Name:                 "default/kuard/443/c1438f2ef18e4fe45050",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -525,7 +525,7 @@ func TestCluster(t *testing.T) {
 				},
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/da39a3ee5e",
+				Name:                 "default/kuard/443/c1438f2ef18e4fe45050",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -559,7 +559,7 @@ func TestCluster(t *testing.T) {
 				},
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/da39a3ee5e",
+				Name:                 "default/kuard/443/c1438f2ef18e4fe45050",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -583,7 +583,7 @@ func TestCluster(t *testing.T) {
 				LoadBalancerPolicy: "Random",
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/58d888c08a",
+				Name:                 "default/kuard/443/98eeea77e0126fd1671f",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -599,7 +599,7 @@ func TestCluster(t *testing.T) {
 				LoadBalancerPolicy: "Cookie",
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/e4f81994fe",
+				Name:                 "default/kuard/443/cba600fd9ff1b5240edb",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -615,7 +615,7 @@ func TestCluster(t *testing.T) {
 				Upstream: service(s1),
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/da39a3ee5e",
+				Name:                 "default/kuard/443/c1438f2ef18e4fe45050",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -635,7 +635,7 @@ func TestCluster(t *testing.T) {
 				},
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/5488b043a6",
+				Name:                 "default/kuard/443/3ef3cd9e6d00dccaa011",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -662,7 +662,7 @@ func TestCluster(t *testing.T) {
 				},
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/bdc3f4297e",
+				Name:                 "default/kuard/443/e202b975ff2da64fd296",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -695,7 +695,7 @@ func TestCluster(t *testing.T) {
 				},
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/915ba6e07b",
+				Name:                 "default/kuard/443/88e025463aeea0df927c",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -729,7 +729,7 @@ func TestCluster(t *testing.T) {
 				ClientCertificate: clientSecret,
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/4929fca9d4",
+				Name:                 "default/kuard/443/69dd9ec532a697347f9b",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -747,7 +747,7 @@ func TestCluster(t *testing.T) {
 				TimeoutPolicy: dag.ClusterTimeoutPolicy{ConnectTimeout: 10 * time.Second},
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/da39a3ee5e",
+				Name:                 "default/kuard/443/c1438f2ef18e4fe45050",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -763,7 +763,7 @@ func TestCluster(t *testing.T) {
 				TimeoutPolicy: dag.ClusterTimeoutPolicy{IdleConnectionTimeout: timeout.DurationSetting(10 * time.Second)},
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/357c84df09",
+				Name:                 "default/kuard/443/3aff83f0a6d350a23789",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -796,7 +796,7 @@ func TestCluster(t *testing.T) {
 				},
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/2c8f64025b",
+				Name:                 "default/kuard/443/b831bd95399af410c426",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -830,7 +830,7 @@ func TestCluster(t *testing.T) {
 				LoadBalancerPolicy: dag.LoadBalancerPolicyWeightedLeastRequest,
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/0b01a6912a",
+				Name:                 "default/kuard/443/666a541d4284eebcd3d6",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -860,7 +860,7 @@ func TestCluster(t *testing.T) {
 				PerConnectionBufferLimitBytes: ptr.To(uint32(32768)),
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/da39a3ee5e",
+				Name:                 "default/kuard/443/c1438f2ef18e4fe45050",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -876,7 +876,7 @@ func TestCluster(t *testing.T) {
 				MaxRequestsPerConnection: ptr.To(uint32(1)),
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/da39a3ee5e",
+				Name:                 "default/kuard/443/c1438f2ef18e4fe45050",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -908,7 +908,7 @@ func TestCluster(t *testing.T) {
 				},
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/47b66db27a",
+				Name:                 "default/kuard/443/b872698d7b4dbf217857",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -1095,12 +1095,12 @@ func TestDNSNameCluster(t *testing.T) {
 				},
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "dnsname/https/foo.projectcontour.io/443/4177316d05096dff8011",
+				Name:                 "dnsname/https/foo.projectcontour.io/443/533e392b04a6335e7442",
 				AltStatName:          "dnsname_https_foo_projectcontour_io_443",
 				DnsLookupFamily:      envoy_config_cluster_v3.Cluster_AUTO,
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_STRICT_DNS),
 				LoadAssignment: &envoy_config_endpoint_v3.ClusterLoadAssignment{
-					ClusterName: "dnsname/https/foo.projectcontour.io/443/4177316d05096dff8011",
+					ClusterName: "dnsname/https/foo.projectcontour.io/443/533e392b04a6335e7442",
 					Endpoints: []*envoy_config_endpoint_v3.LocalityLbEndpoints{
 						{
 							LbEndpoints: []*envoy_config_endpoint_v3.LbEndpoint{
@@ -1180,7 +1180,7 @@ func TestClustername(t *testing.T) {
 				},
 			},
 		},
-		want: "default/backend/80/da39a3ee5e",
+		want: "default/backend/80/2bacce1a3d1c59f98d22",
 	})
 
 	run(t, "far too long", testcase{
@@ -1199,7 +1199,7 @@ func TestClustername(t *testing.T) {
 				},
 			},
 		},
-		want: "it-is-a--dea8b0/must-be--dea8b0/9999/da39a3ee5e",
+		want: "it-is-a-truth-u/must-be-in-want/9999/8072ae738a2d14070ab9",
 	})
 
 	run(t, "various healthcheck params", testcase{
@@ -1226,7 +1226,7 @@ func TestClustername(t *testing.T) {
 				HealthyThreshold:   1,
 			},
 		},
-		want: "default/backend/80/5c26077e1d",
+		want: "default/backend/80/a16110eecff81cb82773",
 	})
 
 	run(t, "http healthcheck with panic threshold", testcase{
@@ -1254,7 +1254,7 @@ func TestClustername(t *testing.T) {
 				PanicThreshold:     50,
 			},
 		},
-		want: "default/backend/80/a2c20710cd",
+		want: "default/backend/80/a7064e45689f69f9aa30",
 	})
 
 	run(t, "tcp healthcheck with panic threshold", testcase{
@@ -1276,7 +1276,7 @@ func TestClustername(t *testing.T) {
 				PanicThreshold: 50,
 			},
 		},
-		want: "default/backend/80/bdc3f4297e",
+		want: "default/backend/80/2698b00d6c449af2f8e9",
 	})
 
 	cluster1 := &dag.Cluster{
@@ -1314,78 +1314,102 @@ func TestClustername(t *testing.T) {
 
 	run(t, "upstream tls validation with subject alt name", testcase{
 		cluster: cluster1,
-		want:    "default/backend/80/6bf46b7b3a",
+		want:    "default/backend/80/6177eca3e29c54f9c28e",
 	})
 
 	cluster1.SNI = "foo.bar"
 	run(t, "upstream tls validation with subject alt name with SNI", testcase{
 		cluster: cluster1,
-		want:    "default/backend/80/b8a2ccb774",
+		want:    "default/backend/80/bb251319ab3740414242",
 	})
 
 	cluster1.Protocol = "h2"
 	run(t, "upstream tls validation with subject alt name with Protocol", testcase{
 		cluster: cluster1,
-		want:    "default/backend/80/50abc1400c",
+		want:    "default/backend/80/6d2605d685b4ca712ca6",
 	})
 }
 
 func TestClusternameDistinguishesClusters(t *testing.T) {
-	newCluster := func(f func(*dag.Cluster)) *dag.Cluster {
-		c := &dag.Cluster{
-			Upstream: &dag.Service{
-				Weighted: dag.WeightedService{
-					ServiceName:      "backend",
-					ServiceNamespace: "default",
-					ServicePort:      core_v1.ServicePort{Port: 80},
-				},
-			},
-		}
-		f(c)
-		return c
+	backend := &dag.Service{
+		Weighted: dag.WeightedService{
+			ServiceName:      "backend",
+			ServiceNamespace: "default",
+			ServicePort:      core_v1.ServicePort{Port: 80},
+		},
 	}
-	ca := func(name string) *dag.Secret {
-		return &dag.Secret{Object: &core_v1.Secret{ObjectMeta: meta_v1.ObjectMeta{Name: name, Namespace: "default"}}}
+	ca := func(namespace, name string) *dag.Secret {
+		return &dag.Secret{Object: &core_v1.Secret{ObjectMeta: meta_v1.ObjectMeta{Name: name, Namespace: namespace}}}
 	}
 
 	pairs := map[string][2]*dag.Cluster{
+		"long namespaces": {
+			{Upstream: &dag.Service{Weighted: dag.WeightedService{
+				ServiceName:      "billing-backend-service",
+				ServiceNamespace: "tenant-alpha-production-eu-west-1",
+				ServicePort:      core_v1.ServicePort{Port: 8080},
+			}}},
+			{Upstream: &dag.Service{Weighted: dag.WeightedService{
+				ServiceName:      "billing-x14198016",
+				ServiceNamespace: "tenant-attacker-sandbox-namespace",
+				ServicePort:      core_v1.ServicePort{Port: 8080},
+			}}},
+		},
 		"http health check host": {
-			newCluster(func(c *dag.Cluster) { c.HTTPHealthCheckPolicy = &dag.HTTPHealthCheckPolicy{Path: "/healthz"} }),
-			newCluster(func(c *dag.Cluster) {
-				c.HTTPHealthCheckPolicy = &dag.HTTPHealthCheckPolicy{Path: "/healthz", Host: "backend.example.com"}
-			}),
+			{Upstream: backend, HTTPHealthCheckPolicy: &dag.HTTPHealthCheckPolicy{Path: "/healthz"}},
+			{Upstream: backend, HTTPHealthCheckPolicy: &dag.HTTPHealthCheckPolicy{Path: "/healthz", Host: "backend.example.com"}},
 		},
 		"http health check expected statuses": {
-			newCluster(func(c *dag.Cluster) {
-				c.HTTPHealthCheckPolicy = &dag.HTTPHealthCheckPolicy{Path: "/healthz", ExpectedStatuses: []dag.HTTPStatusRange{{Start: 200, End: 300}}}
-			}),
-			newCluster(func(c *dag.Cluster) {
-				c.HTTPHealthCheckPolicy = &dag.HTTPHealthCheckPolicy{Path: "/healthz", ExpectedStatuses: []dag.HTTPStatusRange{{Start: 200, End: 400}}}
-			}),
+			{Upstream: backend, HTTPHealthCheckPolicy: &dag.HTTPHealthCheckPolicy{ExpectedStatuses: []dag.HTTPStatusRange{{Start: 200, End: 300}}}},
+			{Upstream: backend, HTTPHealthCheckPolicy: &dag.HTTPHealthCheckPolicy{ExpectedStatuses: []dag.HTTPStatusRange{{Start: 200, End: 400}}}},
+		},
+		"http health check thresholds": {
+			{Upstream: backend, HTTPHealthCheckPolicy: &dag.HTTPHealthCheckPolicy{UnhealthyThreshold: 1, HealthyThreshold: 23}},
+			{Upstream: backend, HTTPHealthCheckPolicy: &dag.HTTPHealthCheckPolicy{UnhealthyThreshold: 12, HealthyThreshold: 3}},
+		},
+		"http health check timeout and interval": {
+			{Upstream: backend, HTTPHealthCheckPolicy: &dag.HTTPHealthCheckPolicy{Timeout: time.Second}},
+			{Upstream: backend, HTTPHealthCheckPolicy: &dag.HTTPHealthCheckPolicy{Interval: time.Second}},
+		},
+		"http health check panic threshold": {
+			{Upstream: backend, HTTPHealthCheckPolicy: &dag.HTTPHealthCheckPolicy{}},
+			{Upstream: backend, HTTPHealthCheckPolicy: &dag.HTTPHealthCheckPolicy{PanicThreshold: 50}},
 		},
 		"tcp health check enabled": {
-			newCluster(func(*dag.Cluster) {}),
-			newCluster(func(c *dag.Cluster) { c.TCPHealthCheckPolicy = &dag.TCPHealthCheckPolicy{} }),
+			{Upstream: backend},
+			{Upstream: backend, TCPHealthCheckPolicy: &dag.TCPHealthCheckPolicy{}},
 		},
 		"tcp health check interval": {
-			newCluster(func(c *dag.Cluster) { c.TCPHealthCheckPolicy = &dag.TCPHealthCheckPolicy{Interval: time.Second} }),
-			newCluster(func(c *dag.Cluster) { c.TCPHealthCheckPolicy = &dag.TCPHealthCheckPolicy{Interval: time.Minute} }),
+			{Upstream: backend, TCPHealthCheckPolicy: &dag.TCPHealthCheckPolicy{Interval: time.Second}},
+			{Upstream: backend, TCPHealthCheckPolicy: &dag.TCPHealthCheckPolicy{Interval: time.Minute}},
 		},
-		"additional subject names": {
-			newCluster(func(c *dag.Cluster) {
-				c.UpstreamValidation = &dag.PeerValidationContext{CACertificates: []*dag.Secret{ca("ca")}, SubjectNames: []string{"a", "b"}}
-			}),
-			newCluster(func(c *dag.Cluster) {
-				c.UpstreamValidation = &dag.PeerValidationContext{CACertificates: []*dag.Secret{ca("ca")}, SubjectNames: []string{"a", "c"}}
-			}),
+		"tcp health check panic threshold": {
+			{Upstream: backend, TCPHealthCheckPolicy: &dag.TCPHealthCheckPolicy{}},
+			{Upstream: backend, TCPHealthCheckPolicy: &dag.TCPHealthCheckPolicy{PanicThreshold: 50}},
+		},
+		"CA namespace": {
+			{Upstream: backend, UpstreamValidation: &dag.PeerValidationContext{CACertificates: []*dag.Secret{ca("default", "ca")}}},
+			{Upstream: backend, UpstreamValidation: &dag.PeerValidationContext{CACertificates: []*dag.Secret{ca("other", "ca")}}},
 		},
 		"additional CA certificates": {
-			newCluster(func(c *dag.Cluster) {
-				c.UpstreamValidation = &dag.PeerValidationContext{CACertificates: []*dag.Secret{ca("ca"), ca("ca-1")}}
-			}),
-			newCluster(func(c *dag.Cluster) {
-				c.UpstreamValidation = &dag.PeerValidationContext{CACertificates: []*dag.Secret{ca("ca"), ca("ca-2")}}
-			}),
+			{Upstream: backend, UpstreamValidation: &dag.PeerValidationContext{CACertificates: []*dag.Secret{ca("default", "ca"), ca("default", "ca-1")}}},
+			{Upstream: backend, UpstreamValidation: &dag.PeerValidationContext{CACertificates: []*dag.Secret{ca("default", "ca"), ca("default", "ca-2")}}},
+		},
+		"additional subject names": {
+			{Upstream: backend, UpstreamValidation: &dag.PeerValidationContext{SubjectNames: []string{"a", "b"}}},
+			{Upstream: backend, UpstreamValidation: &dag.PeerValidationContext{SubjectNames: []string{"a", "c"}}},
+		},
+		"expected statuses and CA certificates": {
+			{
+				Upstream:              backend,
+				HTTPHealthCheckPolicy: &dag.HTTPHealthCheckPolicy{ExpectedStatuses: []dag.HTTPStatusRange{{Start: 200, End: 300}, {Start: 300, End: 400}}},
+				UpstreamValidation:    &dag.PeerValidationContext{CACertificates: []*dag.Secret{ca("default", "ca")}},
+			},
+			{
+				Upstream:              backend,
+				HTTPHealthCheckPolicy: &dag.HTTPHealthCheckPolicy{},
+				UpstreamValidation:    &dag.PeerValidationContext{CACertificates: []*dag.Secret{ca("200-300", "300-400"), ca("default", "ca")}},
+			},
 		},
 	}
 
