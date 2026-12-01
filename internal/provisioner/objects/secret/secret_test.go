@@ -48,6 +48,10 @@ func TestTagFromImage(t *testing.T) {
 			image: "ghcr.io/projectcontour/contour@sha256:0123456789abcdef",
 			want:  "sha256:0123456789abcdef",
 		},
+		"registry with port, tag and digest": {
+			image: "registry.example.com:5000/projectcontour/contour:v1.33.0@sha256:0123456789abcdef",
+			want:  "v1.33.0",
+		},
 		"registry with port and digest only": {
 			image: "registry.example.com:5000/projectcontour/contour@sha256:0123456789abcdef",
 			want:  "sha256:0123456789abcdef",
