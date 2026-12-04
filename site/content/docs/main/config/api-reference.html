@@ -7526,6 +7526,20 @@ If not specified, there is no limit.</p>
 </tr>
 <tr>
 <td style="white-space:nowrap">
+<code>packTraceReason</code>
+<br>
+<em>
+bool
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>PackTraceReason controls whether Envoy reads and writes the trace reason in x-request-id.
+Set to false to preserve incoming request IDs. Envoy defaults to true.</p>
+</td>
+</tr>
+<tr>
+<td style="white-space:nowrap">
 <code>proxyProtocolSettings</code>
 <br>
 <em>

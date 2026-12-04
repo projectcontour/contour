@@ -42,6 +42,7 @@ import (
 	envoy_filter_listener_tls_inspector_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/listener/tls_inspector/v3"
 	envoy_filter_network_http_connection_manager_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/network/http_connection_manager/v3"
 	envoy_filter_network_tcp_proxy_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/network/tcp_proxy/v3"
+	envoy_request_id_uuid_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/request_id/uuid/v3"
 	envoy_transport_socket_tls_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/transport_sockets/tls/v3"
 	envoy_matcher_v3 "github.com/envoyproxy/go-control-plane/envoy/type/matcher/v3"
 	envoy_type_v3 "github.com/envoyproxy/go-control-plane/envoy/type/v3"
@@ -237,6 +238,7 @@ type httpConnectionManagerBuilder struct {
 	enableWebsockets              bool
 	compression                   *contour_v1alpha1.EnvoyCompression
 	forwardProtoConfig            *contour_v1alpha1.ProxyProtocolSettings
+	packTraceReason               *bool
 }
 
 func (b *httpConnectionManagerBuilder) EnableWebsockets(enable bool) *httpConnectionManagerBuilder {
@@ -356,6 +358,12 @@ func (b *httpConnectionManagerBuilder) NumTrustedHops(num uint32) *httpConnectio
 
 func (b *httpConnectionManagerBuilder) StripTrailingHostDot(strip bool) *httpConnectionManagerBuilder {
 	b.stripTrailingHostDot = strip
+	return b
+}
+
+// PackTraceReason controls trace reason encoding in x-request-id.
+func (b *httpConnectionManagerBuilder) PackTraceReason(value *bool) *httpConnectionManagerBuilder {
+	b.packTraceReason = value
 	return b
 }
 
@@ -668,6 +676,14 @@ func (b *httpConnectionManagerBuilder) Get() *envoy_config_listener_v3.Filter {
 		StreamIdleTimeout:   envoy.Timeout(b.streamIdleTimeout),
 		DrainTimeout:        envoy.Timeout(b.connectionShutdownGracePeriod),
 		DelayedCloseTimeout: envoy.Timeout(b.delayedCloseTimeout),
+	}
+
+	if b.packTraceReason != nil {
+		cm.RequestIdExtension = &envoy_filter_network_http_connection_manager_v3.RequestIDExtension{
+			TypedConfig: protobuf.MustMarshalAny(&envoy_request_id_uuid_v3.UuidRequestIdConfig{
+				PackTraceReason: wrapperspb.Bool(*b.packTraceReason),
+			}),
+		}
 	}
 
 	// Max connection duration is infinite/disabled by default in Envoy, so if the timeout setting
