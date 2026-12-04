@@ -550,6 +550,9 @@ type ListenerParameters struct {
 	// If not specified, there is no limit.
 	MaxRequestBodyBytes *uint64 `yaml:"max-request-body-bytes,omitempty"`
 
+	// PackTraceReason controls whether Envoy reads and writes the trace reason in x-request-id.
+	PackTraceReason *bool `yaml:"pack-trace-reason,omitempty"`
+
 	// ProxyProtocolSettings configures how Envoy uses the PROXY protocol header.
 	// Requires --use-proxy-protocol.
 	//
