@@ -446,6 +446,19 @@ func TestAnnotationKindValidation(t *testing.T) {
 				},
 			},
 		},
+		"ingress": {
+			obj: &networking_v1.Ingress{},
+			annotations: map[string]status{
+				// Read by PerTryTimeout.
+				"projectcontour.io/per-try-timeout": {
+					known: true, valid: true,
+				},
+				// Valid only on Service.
+				"projectcontour.io/max-requests": {
+					known: true, valid: false,
+				},
+			},
+		},
 		"httpproxy": {
 			obj: &contour_v1.HTTPProxy{},
 			annotations: map[string]status{
