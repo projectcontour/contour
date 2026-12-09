@@ -1062,7 +1062,7 @@ spec:
               globalExtAuth:
                 description: |-
                   GlobalExternalAuthorization allows envoys external authorization filter
-                  to be enabled for all virtual hosts.
+                  to be enabled for all HTTPProxy virtual hosts.
                 properties:
                   authPolicy:
                     description: |-
@@ -5429,7 +5429,7 @@ spec:
                   globalExtAuth:
                     description: |-
                       GlobalExternalAuthorization allows envoys external authorization filter
-                      to be enabled for all virtual hosts.
+                      to be enabled for all HTTPProxy virtual hosts.
                     properties:
                       authPolicy:
                         description: |-

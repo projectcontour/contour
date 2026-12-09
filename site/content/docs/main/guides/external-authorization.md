@@ -362,7 +362,9 @@ $ curl -k --user user1:password1 https://local.projectcontour.io/test/$((RANDOM)
 
 ## Global External Authorization
 
-Starting from version 1.25, Contour supports global external authorization. This allows you to setup a single external authorization configuration for all your virtual hosts (HTTP and HTTPS).
+Starting from version 1.25, Contour supports global external authorization. This allows you to set up a single external authorization configuration for all your HTTPProxy virtual hosts (HTTP and HTTPS).
+
+Authorization with the Contour-specific `ExtensionService` CRD is not part of the Ingress or Gateway API and therefore not available for them.
 
 To get started, ensure you have `contour-authserver` and the `ExtensionService` deployed as described above. 
 
