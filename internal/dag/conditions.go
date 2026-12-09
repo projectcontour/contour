@@ -28,7 +28,7 @@ import (
 // decides whether the merged condition will be prefix or exact.
 // In case there is a regex condition present the entire condition becomes a regex condition,
 // with prefixes escaped and the regex wrapped in a non-capturing group.
-// An error is returned if the merged regex is not valid.
+// An error is returned if the merged regex is not valid or can match paths outside the include prefix.
 func mergePathMatchConditions(conds []contour_v1.MatchCondition) (MatchCondition, error) {
 	isRegex := false
 	for _, cond := range conds {
@@ -39,6 +39,7 @@ func mergePathMatchConditions(conds []contour_v1.MatchCondition) (MatchCondition
 	}
 
 	mergedPath := ""
+	includePrefix := ""
 	for _, cond := range conds {
 		switch {
 		case cond.Prefix != "":
@@ -47,6 +48,7 @@ func mergePathMatchConditions(conds []contour_v1.MatchCondition) (MatchCondition
 				// "/team-a/" + "/x" -> "/team-a(?:/x)".
 				trimmed := strings.TrimRight(cond.Prefix, "/")
 				mergedPath += regexp.QuoteMeta(trimmed)
+				includePrefix += trimmed
 			} else {
 				mergedPath += cond.Prefix
 			}
@@ -86,6 +88,13 @@ func mergePathMatchConditions(conds []contour_v1.MatchCondition) (MatchCondition
 		// Merged regex can be invalid even if each part was valid alone according to pathMatchConditionsValid().
 		if err := ValidateRegex(mergedPath); err != nil {
 			return nil, errors.New("regex invalid after merging with include prefix")
+		}
+		// Every match must continue with "/" after the include prefix, otherwise the regex leaves the prefix's
+		// path segment, e.g. "/team-a" + "/?b/.*" -> "/team-a(?:/?b/.*)" matches "/team-ab/...".
+		if includePrefix = re.ReplaceAllString(includePrefix, `/`); includePrefix != "" {
+			if literal, _ := regexp.MustCompile(mergedPath).LiteralPrefix(); !strings.HasPrefix(literal, includePrefix+"/") {
+				return nil, errors.New("regex can match paths outside the include prefix")
+			}
 		}
 		return &RegexMatchCondition{
 			Regex: mergedPath,
