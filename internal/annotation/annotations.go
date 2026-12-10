@@ -54,6 +54,7 @@ var annotationsByKind = map[string]map[string]struct{}{
 		"kubernetes.io/ingress.class":                    {},
 		"projectcontour.io/ingress.class":                {},
 		"projectcontour.io/num-retries":                  {},
+		"projectcontour.io/per-try-timeout":              {},
 		"projectcontour.io/response-timeout":             {},
 		"projectcontour.io/retry-on":                     {},
 		"projectcontour.io/tls-minimum-protocol-version": {},
