@@ -15913,6 +15913,145 @@ func TestHTTPProxyConficts(t *testing.T) {
 			{Name: "root-proxy", Namespace: "default"}: fixture.NewValidCondition().Valid(),
 		},
 	})
+
+	run(t, "child proxy with regex that matches outside its include prefix reports route error, root route is kept", testcase{
+		objs: []any{
+			&contour_v1.HTTPProxy{
+				ObjectMeta: meta_v1.ObjectMeta{
+					Name:      "root-proxy",
+					Namespace: "default",
+				},
+				Spec: contour_v1.HTTPProxySpec{
+					VirtualHost: &contour_v1.VirtualHost{
+						Fqdn: "example.com",
+					},
+					Includes: []contour_v1.Include{{
+						Name:       "child-proxy",
+						Namespace:  "default",
+						Conditions: []contour_v1.MatchCondition{{Prefix: "/a"}},
+					}},
+					Routes: []contour_v1.Route{{
+						Conditions: []contour_v1.MatchCondition{{Prefix: "/admin"}},
+						Services: []contour_v1.Service{{
+							Name: "existing-service-2",
+							Port: 8080,
+						}},
+					}},
+				},
+			},
+			&contour_v1.HTTPProxy{
+				ObjectMeta: meta_v1.ObjectMeta{
+					Name:      "child-proxy",
+					Namespace: "default",
+				},
+				Spec: contour_v1.HTTPProxySpec{
+					Routes: []contour_v1.Route{{
+						Conditions: []contour_v1.MatchCondition{{
+							// "/a(?:/x|dmin.*)" would match the root's "/admin".
+							Regex: "/x|dmin.*",
+						}},
+						Services: []contour_v1.Service{{
+							Name: "existing-service-1",
+							Port: 8080,
+						}},
+					}},
+				},
+			},
+			existingService1,
+			existingService2,
+		},
+		wantListeners: listeners(
+			&Listener{
+				Name: HTTP_LISTENER_NAME,
+				Port: 8080,
+				VirtualHosts: virtualhosts(
+					virtualhost("example.com", prefixroute("/admin", service(existingService2))),
+				),
+			},
+		),
+		wantStatus: map[types.NamespacedName]contour_v1.DetailedCondition{
+			{Name: "child-proxy", Namespace: "default"}: fixture.NewValidCondition().
+				WithError(contour_v1.ConditionTypeRouteError, "PathMatchConditionsNotValid",
+					"route: regex can match paths outside the include prefix"),
+			{Name: "root-proxy", Namespace: "default"}: fixture.NewValidCondition().Valid(),
+		},
+	})
+
+	run(t, "child proxy with regex that matches a sibling include prefix reports route error, sibling route is kept", testcase{
+		objs: []any{
+			&contour_v1.HTTPProxy{
+				ObjectMeta: meta_v1.ObjectMeta{
+					Name:      "root-proxy",
+					Namespace: "default",
+				},
+				Spec: contour_v1.HTTPProxySpec{
+					VirtualHost: &contour_v1.VirtualHost{
+						Fqdn: "example.com",
+					},
+					Includes: []contour_v1.Include{{
+						Name:       "child-proxy-a",
+						Namespace:  "default",
+						Conditions: []contour_v1.MatchCondition{{Prefix: "/team-a/"}},
+					}, {
+						Name:       "child-proxy-b",
+						Namespace:  "default",
+						Conditions: []contour_v1.MatchCondition{{Prefix: "/team-ab/"}},
+					}},
+				},
+			},
+			&contour_v1.HTTPProxy{
+				ObjectMeta: meta_v1.ObjectMeta{
+					Name:      "child-proxy-a",
+					Namespace: "default",
+				},
+				Spec: contour_v1.HTTPProxySpec{
+					Routes: []contour_v1.Route{{
+						Conditions: []contour_v1.MatchCondition{{
+							// "/team-a(?:/?b/.*)" would match "/team-ab/...".
+							Regex: "/?b/.*",
+						}},
+						Services: []contour_v1.Service{{
+							Name: "existing-service-1",
+							Port: 8080,
+						}},
+					}},
+				},
+			},
+			&contour_v1.HTTPProxy{
+				ObjectMeta: meta_v1.ObjectMeta{
+					Name:      "child-proxy-b",
+					Namespace: "default",
+				},
+				Spec: contour_v1.HTTPProxySpec{
+					Routes: []contour_v1.Route{{
+						Conditions: []contour_v1.MatchCondition{{Prefix: "/"}},
+						Services: []contour_v1.Service{{
+							Name: "existing-service-2",
+							Port: 8080,
+						}},
+					}},
+				},
+			},
+			existingService1,
+			existingService2,
+		},
+		wantListeners: listeners(
+			&Listener{
+				Name: HTTP_LISTENER_NAME,
+				Port: 8080,
+				VirtualHosts: virtualhosts(
+					virtualhost("example.com", prefixroute("/team-ab/", service(existingService2))),
+				),
+			},
+		),
+		wantStatus: map[types.NamespacedName]contour_v1.DetailedCondition{
+			{Name: "child-proxy-a", Namespace: "default"}: fixture.NewValidCondition().
+				WithError(contour_v1.ConditionTypeRouteError, "PathMatchConditionsNotValid",
+					"route: regex can match paths outside the include prefix"),
+			{Name: "child-proxy-b", Namespace: "default"}: fixture.NewValidCondition().Valid(),
+			{Name: "root-proxy", Namespace: "default"}:    fixture.NewValidCondition().Valid(),
+		},
+	})
 }
 
 func TestDefaultHeadersPolicies(t *testing.T) {
