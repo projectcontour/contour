@@ -476,6 +476,7 @@ func (s *Server) doServe() error {
 		SocketOptions:                        contourConfiguration.Envoy.Listener.SocketOptions,
 		MaxConnectionsToAcceptPerSocketEvent: contourConfiguration.Envoy.Listener.MaxConnectionsToAcceptPerSocketEvent,
 		MaxRequestBodyBytes:                  contourConfiguration.Envoy.Listener.MaxRequestBodyBytes,
+		PackTraceReason:                      contourConfiguration.Envoy.Listener.PackTraceReason,
 		ProxyProtocolSettings:                contourConfiguration.Envoy.Listener.ProxyProtocolSettings,
 	}
 

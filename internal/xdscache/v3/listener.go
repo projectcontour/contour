@@ -175,6 +175,9 @@ type ListenerConfig struct {
 	// If not specified, there is no global limit.
 	MaxRequestBodyBytes *uint64
 
+	// PackTraceReason controls trace reason encoding in x-request-id on HTTP listeners.
+	PackTraceReason *bool
+
 	// ProxyProtocolSettings configures how every HTTP connection manager uses
 	// the PROXY protocol header, for example to derive X-Forwarded-Proto from
 	// the destination port.
@@ -421,6 +424,7 @@ func (c *ListenerCache) OnChange(root *dag.DAG) {
 				NumTrustedHops(cfg.XffNumTrustedHops).
 				StripTrailingHostDot(cfg.StripTrailingHostDot).
 				ForwardProtoConfig(cfg.ProxyProtocolSettings).
+				PackTraceReason(cfg.PackTraceReason).
 				MaxRequestsPerConnection(cfg.MaxRequestsPerConnection).
 				HTTP2MaxConcurrentStreams(cfg.HTTP2MaxConcurrentStreams).
 				AddFilter(httpGlobalExternalAuthConfig(cfg.GlobalExternalAuthConfig)).
@@ -500,6 +504,7 @@ func (c *ListenerCache) OnChange(root *dag.DAG) {
 					NumTrustedHops(cfg.XffNumTrustedHops).
 					StripTrailingHostDot(cfg.StripTrailingHostDot).
 					ForwardProtoConfig(cfg.ProxyProtocolSettings).
+					PackTraceReason(cfg.PackTraceReason).
 					Tracing(envoy_v3.TracingConfig(envoyTracingConfig(cfg.TracingConfig))).
 					AddFilter(envoy_v3.GlobalRateLimitFilter(envoyGlobalRateLimitConfig(cfg.RateLimitConfig))).
 					ForwardClientCertificate(forwardClientCertificate).
@@ -587,6 +592,7 @@ func (c *ListenerCache) OnChange(root *dag.DAG) {
 					NumTrustedHops(cfg.XffNumTrustedHops).
 					StripTrailingHostDot(cfg.StripTrailingHostDot).
 					ForwardProtoConfig(cfg.ProxyProtocolSettings).
+					PackTraceReason(cfg.PackTraceReason).
 					Tracing(envoy_v3.TracingConfig(envoyTracingConfig(cfg.TracingConfig))).
 					AddFilter(envoy_v3.GlobalRateLimitFilter(envoyGlobalRateLimitConfig(cfg.RateLimitConfig))).
 					ForwardClientCertificate(forwardClientCertificate).

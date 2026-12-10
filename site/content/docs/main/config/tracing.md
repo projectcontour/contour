@@ -19,6 +19,10 @@ Contour supports configuring envoy to export data to OpenTelemetry, and allows u
 - Customize span tags from literal or request headers.
 - Customize whether to include the pod's hostname and namespace.
 
+By default, Envoy encodes the trace reason in the version character of the `x-request-id` header.
+To preserve the original request ID on HTTP listeners, set `spec.envoy.listener.packTraceReason` to `false` in ContourConfiguration, or `listener.pack-trace-reason` to `false` in the configuration file.
+With this setting, Envoy no longer reads or propagates sampling decisions through that character.
+
 ## Tracing-config
 
 In order to use this feature, you must first select and deploy an opentelemetry-collector to receive the tracing data exported by envoy.

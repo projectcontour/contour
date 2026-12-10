@@ -24,6 +24,7 @@ import (
 	envoy_config_ratelimit_v3 "github.com/envoyproxy/go-control-plane/envoy/config/ratelimit/v3"
 	envoy_filter_http_ratelimit_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/ratelimit/v3"
 	envoy_filter_network_http_connection_manager_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/network/http_connection_manager/v3"
+	envoy_request_id_uuid_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/request_id/uuid/v3"
 	envoy_transport_socket_tls_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/transport_sockets/tls/v3"
 	"github.com/envoyproxy/go-control-plane/pkg/wellknown"
 	"github.com/stretchr/testify/assert"
@@ -3612,10 +3613,8 @@ func listenermap(listeners ...*envoy_config_listener_v3.Listener) map[string]*en
 	return m
 }
 
-// TestListenerForwardProtoConfig checks that the forward proto config lands
-// on every HTTP connection manager: the HTTP listener, each TLS virtual host
-// and the fallback certificate chain, and on none of them when unset.
-func TestListenerForwardProtoConfig(t *testing.T) {
+func listenerConnectionManagers(t *testing.T, config ListenerConfig) []*envoy_filter_network_http_connection_manager_v3.HttpConnectionManager {
+	t.Helper()
 	envoyGen := envoy_v3.NewEnvoyGen(envoy_v3.EnvoyGenOpt{XDSClusterName: envoy_v3.DefaultXDSClusterName})
 
 	secret := &core_v1.Secret{
@@ -3650,37 +3649,61 @@ func TestListenerForwardProtoConfig(t *testing.T) {
 		},
 	}
 
-	connectionManagers := func(config ListenerConfig) []*envoy_filter_network_http_connection_manager_v3.HttpConnectionManager {
-		lc := ListenerCache{Config: config, envoyGen: envoyGen}
-		lc.OnChange(buildDAGFallback(t, &types.NamespacedName{Name: "fallbacksecret", Namespace: "default"}, secret, fallbackSecret, service, proxy))
+	lc := ListenerCache{Config: config, envoyGen: envoyGen}
+	lc.OnChange(buildDAGFallback(t, &types.NamespacedName{Name: "fallbacksecret", Namespace: "default"}, secret, fallbackSecret, service, proxy))
 
-		var hcms []*envoy_filter_network_http_connection_manager_v3.HttpConnectionManager
-		for _, name := range []string{ENVOY_HTTP_LISTENER, ENVOY_HTTPS_LISTENER} {
-			l := lc.values[name]
-			require.NotNil(t, l, name)
-			for _, fc := range l.FilterChains {
-				for _, f := range fc.Filters {
-					hcm := &envoy_filter_network_http_connection_manager_v3.HttpConnectionManager{}
-					if f.GetTypedConfig().UnmarshalTo(hcm) == nil {
-						hcms = append(hcms, hcm)
-					}
+	var hcms []*envoy_filter_network_http_connection_manager_v3.HttpConnectionManager
+	for _, name := range []string{ENVOY_HTTP_LISTENER, ENVOY_HTTPS_LISTENER} {
+		l := lc.values[name]
+		require.NotNil(t, l, name)
+		for _, fc := range l.FilterChains {
+			for _, f := range fc.Filters {
+				hcm := &envoy_filter_network_http_connection_manager_v3.HttpConnectionManager{}
+				if f.GetTypedConfig().UnmarshalTo(hcm) == nil {
+					hcms = append(hcms, hcm)
 				}
 			}
 		}
-		// HTTP listener, TLS virtual host, fallback certificate chain.
-		require.Len(t, hcms, 3)
-		return hcms
 	}
+	// HTTP listener, TLS virtual host, fallback certificate chain.
+	require.Len(t, hcms, 3)
+	return hcms
+}
 
+func TestListenerForwardProtoConfig(t *testing.T) {
 	config := &contour_v1alpha1.ProxyProtocolSettings{HTTPSDestinationPorts: []uint32{443}, HTTPDestinationPorts: []uint32{80}}
-	for _, hcm := range connectionManagers(ListenerConfig{UseProxyProto: true, ProxyProtocolSettings: config}) {
+	for _, hcm := range listenerConnectionManagers(t, ListenerConfig{UseProxyProto: true, ProxyProtocolSettings: config}) {
 		protobuf.ExpectEqual(t, &envoy_filter_network_http_connection_manager_v3.ForwardProtoConfig{
 			HttpsDestinationPorts: []uint32{443},
 			HttpDestinationPorts:  []uint32{80},
 		}, hcm.ForwardProtoConfig)
 	}
 
-	for _, hcm := range connectionManagers(ListenerConfig{UseProxyProto: true}) {
+	for _, hcm := range listenerConnectionManagers(t, ListenerConfig{UseProxyProto: true}) {
 		assert.Nil(t, hcm.ForwardProtoConfig)
+	}
+}
+
+func TestListenerPackTraceReason(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		value *bool
+	}{
+		{"default", nil},
+		{"disabled", ptr.To(false)},
+		{"enabled", ptr.To(true)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, hcm := range listenerConnectionManagers(t, ListenerConfig{PackTraceReason: tc.value}) {
+				assert.True(t, hcm.PreserveExternalRequestId)
+				if tc.value == nil {
+					assert.Nil(t, hcm.RequestIdExtension)
+					continue
+				}
+				config := &envoy_request_id_uuid_v3.UuidRequestIdConfig{}
+				require.NoError(t, hcm.GetRequestIdExtension().GetTypedConfig().UnmarshalTo(config))
+				protobuf.ExpectEqual(t, &envoy_request_id_uuid_v3.UuidRequestIdConfig{PackTraceReason: wrapperspb.Bool(*tc.value)}, config)
+			}
+		})
 	}
 }
