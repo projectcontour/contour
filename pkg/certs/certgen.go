@@ -14,9 +14,9 @@
 package certs
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/rsa"
-	"crypto/sha1" // nolint:gosec
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -49,10 +49,6 @@ const (
 	// specific to the cluster where Contour is deployed and is used when
 	// configuring Subject Alt Names on the certificates.
 	DefaultDNSName = "cluster.local"
-
-	// keySize sets the RSA key size to 2048 bits. This is minimum recommended size
-	// for RSA keys.
-	keySize = 2048
 )
 
 // Configuration holds config parameters used for generating certificates.
@@ -145,12 +141,12 @@ func newCert(caCertPEM, caKeyPEM []byte, expiry time.Time, service, namespace, d
 	if err != nil {
 		return nil, nil, err
 	}
-	caKey, ok := caKeyPair.PrivateKey.(*rsa.PrivateKey)
+	caKey, ok := caKeyPair.PrivateKey.(*ecdsa.PrivateKey)
 	if !ok {
 		return nil, nil, fmt.Errorf("CA private key has unexpected type %T", caKeyPair.PrivateKey)
 	}
 
-	newKey, err := rsa.GenerateKey(rand.Reader, keySize)
+	newKey, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {
 		return nil, nil, fmt.Errorf("cannot generate key: %v", err)
 	}
@@ -161,9 +157,8 @@ func newCert(caCertPEM, caKeyPEM []byte, expiry time.Time, service, namespace, d
 		Subject: pkix.Name{
 			CommonName: service,
 		},
-		NotBefore:    now.UTC().AddDate(0, 0, -1),
-		NotAfter:     expiry.UTC(),
-		SubjectKeyId: bigIntHash(newKey.N),
+		NotBefore: now.UTC().AddDate(0, 0, -1),
+		NotAfter:  expiry.UTC(),
 		KeyUsage: x509.KeyUsageDigitalSignature |
 			x509.KeyUsageDataEncipherment |
 			x509.KeyUsageKeyEncipherment |
@@ -175,9 +170,13 @@ func newCert(caCertPEM, caKeyPEM []byte, expiry time.Time, service, namespace, d
 		return nil, nil, err
 	}
 
+	newKeyDER, err := x509.MarshalECPrivateKey(newKey)
+	if err != nil {
+		return nil, nil, err
+	}
 	newKeyPEM := pem.EncodeToMemory(&pem.Block{
-		Type:  "RSA PRIVATE KEY",
-		Bytes: x509.MarshalPKCS1PrivateKey(newKey),
+		Type:  "EC PRIVATE KEY",
+		Bytes: newKeyDER,
 	})
 	newCertPEM := pem.EncodeToMemory(&pem.Block{
 		Type:  "CERTIFICATE",
@@ -189,7 +188,7 @@ func newCert(caCertPEM, caKeyPEM []byte, expiry time.Time, service, namespace, d
 // newCA generates a new CA, given the CA's CN and an expiry time.
 // The return order is cacert, cakey, error.
 func newCA(cn string, expiry time.Time) ([]byte, []byte, error) {
-	key, err := rsa.GenerateKey(rand.Reader, keySize)
+	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -204,7 +203,6 @@ func newCA(cn string, expiry time.Time) ([]byte, []byte, error) {
 		},
 		NotBefore:             now.UTC().AddDate(0, 0, -1),
 		NotAfter:              expiry.UTC(),
-		SubjectKeyId:          bigIntHash(key.N),
 		KeyUsage:              x509.KeyUsageKeyEncipherment | x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
 		IsCA:                  true,
 		BasicConstraintsValid: true,
@@ -217,29 +215,19 @@ func newCA(cn string, expiry time.Time) ([]byte, []byte, error) {
 		Type:  "CERTIFICATE",
 		Bytes: certDER,
 	})
+	keyDER, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		return nil, nil, err
+	}
 	keyPEMData := pem.EncodeToMemory(&pem.Block{
-		Type:  "RSA PRIVATE KEY",
-		Bytes: x509.MarshalPKCS1PrivateKey(key),
+		Type:  "EC PRIVATE KEY",
+		Bytes: keyDER,
 	})
 	return certPEMData, keyPEMData, nil
 }
 
 func newSerial(now time.Time) *big.Int {
 	return big.NewInt(int64(now.Nanosecond()))
-}
-
-// bigIntHash generates a SubjectKeyId by hashing the modulus of the private
-// key. This isn't one of the methods listed in RFC 5280 4.2.1.2, but that also
-// notes that other methods are acceptable.
-//
-// gosec makes a blanket claim that SHA-1 is unacceptable, which is
-// false here. The core Go method of generations the SubjectKeyId (see
-// https://github.com/golang/go/issues/26676) also uses SHA-1, as recommended
-// by RFC 5280.
-func bigIntHash(n *big.Int) []byte {
-	h := sha1.New()    // nolint:gosec
-	h.Write(n.Bytes()) // nolint:errcheck
-	return h.Sum(nil)
 }
 
 func serviceNames(service, namespace, dnsname string) []string {
