@@ -185,11 +185,11 @@ func TestOnStreamRequestCallbackLogs(t *testing.T) {
 	assert.NotEmpty(t, logHook.AllEntries())
 	logHook.Reset()
 
-	callbacks.OnStreamClosed(999, &envoy_config_core_v3.Node{Id: "envoy-1234"})
+	callbacks.OnStreamClosed(context.TODO(), 999, &envoy_config_core_v3.Node{Id: "envoy-1234"})
 	assert.NotEmpty(t, logHook.AllEntries())
 	logHook.Reset()
 
-	err = callbacks.OnStreamRequest(999, &envoy_service_discovery_v3.DiscoveryRequest{
+	err = callbacks.OnStreamRequest(context.TODO(), 999, &envoy_service_discovery_v3.DiscoveryRequest{
 		VersionInfo:   "req-version",
 		ResponseNonce: "resp-nonce",
 		ResourceNames: []string{"some", "resources"},
