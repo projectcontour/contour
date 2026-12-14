@@ -572,6 +572,7 @@ func (ctx *serveContext) convertToContourConfigurationSpec() contour_v1alpha1.Co
 				MaxConnectionsPerListener:            ctx.Config.Listener.MaxConnectionsPerListener,
 				MaxConnectionsToAcceptPerSocketEvent: ctx.Config.Listener.MaxConnectionsToAcceptPerSocketEvent,
 				MaxRequestBodyBytes:                  ctx.Config.Listener.MaxRequestBodyBytes,
+				PackTraceReason:                      ctx.Config.Listener.PackTraceReason,
 				ProxyProtocolSettings:                proxyProtocolSettings,
 				TLS: &contour_v1alpha1.EnvoyListenerTLS{
 					EnvoyTLS: contour_v1alpha1.EnvoyTLS{

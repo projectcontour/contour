@@ -466,6 +466,11 @@ type EnvoyListenerConfig struct {
 	// +optional
 	MaxRequestBodyBytes *uint64 `json:"maxRequestBodyBytes,omitempty"`
 
+	// PackTraceReason controls whether Envoy reads and writes the trace reason in x-request-id.
+	// Set to false to preserve incoming request IDs. Envoy defaults to true.
+	// +optional
+	PackTraceReason *bool `json:"packTraceReason,omitempty"`
+
 	// ProxyProtocolSettings configures how Envoy uses the PROXY protocol header.
 	// Requires useProxyProtocol.
 	//

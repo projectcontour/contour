@@ -688,6 +688,11 @@ func (in *EnvoyListenerConfig) DeepCopyInto(out *EnvoyListenerConfig) {
 		*out = new(uint64)
 		**out = **in
 	}
+	if in.PackTraceReason != nil {
+		in, out := &in.PackTraceReason, &out.PackTraceReason
+		*out = new(bool)
+		**out = **in
+	}
 	if in.ProxyProtocolSettings != nil {
 		in, out := &in.ProxyProtocolSettings, &out.ProxyProtocolSettings
 		*out = new(ProxyProtocolSettings)

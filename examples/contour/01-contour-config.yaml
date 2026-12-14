@@ -181,6 +181,7 @@ data:
     #    ca-certificate-path: /path/to/root-ca-for-client-validation.pem
     #
     # listener:
+    #  pack-trace-reason: false
     #  connection-balancer: exact
     #  socket-options:
     #    tos: 64

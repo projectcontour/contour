@@ -463,6 +463,11 @@ spec:
                         format: int32
                         minimum: 1
                         type: integer
+                      packTraceReason:
+                        description: |-
+                          PackTraceReason controls whether Envoy reads and writes the trace reason in x-request-id.
+                          Set to false to preserve incoming request IDs. Envoy defaults to true.
+                        type: boolean
                       per-connection-buffer-limit-bytes:
                         description: |-
                           Defines the soft limit on size of the listener’s new connection read and write buffers in bytes.
@@ -4840,6 +4845,11 @@ spec:
                             format: int32
                             minimum: 1
                             type: integer
+                          packTraceReason:
+                            description: |-
+                              PackTraceReason controls whether Envoy reads and writes the trace reason in x-request-id.
+                              Set to false to preserve incoming request IDs. Envoy defaults to true.
+                            type: boolean
                           per-connection-buffer-limit-bytes:
                             description: |-
                               Defines the soft limit on size of the listener’s new connection read and write buffers in bytes.

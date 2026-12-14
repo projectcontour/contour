@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,6 +36,7 @@ import (
 
 	contour_v1 "github.com/projectcontour/contour/apis/projectcontour/v1"
 	contour_v1alpha1 "github.com/projectcontour/contour/apis/projectcontour/v1alpha1"
+	"github.com/projectcontour/contour/internal/contourconfig"
 	envoy_v3 "github.com/projectcontour/contour/internal/envoy/v3"
 	"github.com/projectcontour/contour/internal/fixture"
 	"github.com/projectcontour/contour/pkg/config"
@@ -1027,6 +1029,28 @@ func TestServeContextCompressionOptions(t *testing.T) {
 			want.Envoy.Listener.Compression = tc.configCompression
 
 			assert.Equal(t, want, testServeContext.convertToContourConfigurationSpec())
+		})
+	}
+}
+
+func TestPackTraceReasonFromConfigFile(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		yaml string
+		want *bool
+	}{
+		{"default", "listener: {}", nil},
+		{"disabled", "listener:\n  pack-trace-reason: false", ptr.To(false)},
+		{"enabled", "listener:\n  pack-trace-reason: true", ptr.To(true)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			params, err := config.Parse(strings.NewReader(tc.yaml))
+			require.NoError(t, err)
+			ctx := defaultContext()
+			ctx.Config = *params
+			spec, err := contourconfig.OverlayOnDefaults(ctx.convertToContourConfigurationSpec())
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, spec.Envoy.Listener.PackTraceReason)
 		})
 	}
 }
