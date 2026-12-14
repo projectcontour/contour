@@ -133,7 +133,7 @@ func TLSInspectorWithConfig(enableJA3, enableJA4 *bool) *envoy_config_listener_v
 		inspector.EnableJa4Fingerprinting = wrapperspb.Bool(true)
 	}
 	return &envoy_config_listener_v3.ListenerFilter{
-		Name: wellknown.TlsInspector,
+		Name: wellknown.TLSInspector,
 		ConfigType: &envoy_config_listener_v3.ListenerFilter_TypedConfig{
 			TypedConfig: protobuf.MustMarshalAny(inspector),
 		},
