@@ -513,7 +513,7 @@ spec:
       strategy: RequestHash
       requestHashPolicies:
       - queryParameterHashOptions:
-          prameterName: param1
+          parameterName: param1
         terminal: true
       - queryParameterHashOptions:
           parameterName: param2
@@ -562,17 +562,17 @@ metadata:
 spec:
  virtualhost:
    fqdn: foo.com
-   routes:
-     - conditions:
-         - prefix: /download
-       services:
-         - name: foo
-           port: 8080
-       internalRedirectPolicy:
-         maxInternalRedirects: 5
-         redirectResponseCodes: [ 302 ]
-         allowCrossSchemeRedirect: SafeOnly
-         denyRepeatedRouteRedirect: true
+ routes:
+   - conditions:
+       - prefix: /download
+     services:
+       - name: foo
+         port: 8080
+     internalRedirectPolicy:
+       maxInternalRedirects: 5
+       redirectResponseCodes: [ 302 ]
+       allowCrossSchemeRedirect: SafeOnly
+       denyRepeatedRouteRedirect: true
 ```
 
 In this example, a sample redirect flow might look like this:

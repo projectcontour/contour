@@ -274,17 +274,18 @@ kind: HTTPProxy
 metadata:
   name: static-host-header-rewrite-route
 spec:
-  fqdn: local.projectcontour.io
+  virtualhost:
+    fqdn: local.projectcontour.io
   routes:
     - conditions:
       - prefix: /
-      services:
-        - name: s1
-          port: 80
-    - requestHeaderPolicy:
+      requestHeadersPolicy:
         set:
         - name: host
           value: foo.com
+      services:
+        - name: s1
+          port: 80
 ```
 
 ```yaml
@@ -293,14 +294,15 @@ kind: HTTPProxy
 metadata:
   name:  static-host-header-rewrite-service
 spec:
-  fqdn: local.projectcontour.io
+  virtualhost:
+    fqdn: local.projectcontour.io
   routes:
     - conditions:
       - prefix: /
       services:
         - name: s1
           port: 80
-        - requestHeaderPolicy:
+          requestHeadersPolicy:
             set:
             - name: host
               value: "foo.com"
@@ -317,17 +319,18 @@ kind: HTTPProxy
 metadata:
   name: dynamic-host-header-rewrite-route
 spec:
-  fqdn: local.projectcontour.io
+  virtualhost:
+    fqdn: local.projectcontour.io
   routes:
     - conditions:
       - prefix: /
-      services:
-        - name: s1
-          port: 80
-    - requestHeaderPolicy:
+      requestHeadersPolicy:
         set:
         - name: host
           value: "%REQ(x-rewrite-header)%"
+      services:
+        - name: s1
+          port: 80
 ```
 
 Note: Only one of static or dynamic host rewrite can be specified.
