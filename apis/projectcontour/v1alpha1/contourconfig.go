@@ -63,7 +63,7 @@ type ContourConfigurationSpec struct {
 	EnableExternalNameService *bool `json:"enableExternalNameService,omitempty"`
 
 	// GlobalExternalAuthorization allows envoys external authorization filter
-	// to be enabled for all virtual hosts.
+	// to be enabled for all HTTPProxy virtual hosts.
 	// +optional
 	GlobalExternalAuthorization *contour_v1.AuthorizationServer `json:"globalExtAuth,omitempty"`
 
