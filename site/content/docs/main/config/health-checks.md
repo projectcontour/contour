@@ -122,7 +122,8 @@ spec:
         port: 80
 ```
 
-With a threshold of 50, if only one of four hosts passes its health check (25% healthy), Envoy balances traffic across all four hosts.
+With a threshold of 50, if a service has four hosts and only one passes its health check (25% healthy), Envoy balances traffic across all four hosts.
+With a threshold of 100, Envoy never removes hosts that fail health checks.
 
 ## TCP Proxy Health Checking
 

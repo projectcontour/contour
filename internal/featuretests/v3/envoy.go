@@ -82,6 +82,15 @@ func clusterWithHealthCheck(name, servicename, statName, healthCheckPath string,
 	return c
 }
 
+func withHealthyPanicThreshold(c *envoy_config_cluster_v3.Cluster, threshold float64) *envoy_config_cluster_v3.Cluster {
+	c.CommonLbConfig = &envoy_config_cluster_v3.Cluster_CommonLbConfig{
+		HealthyPanicThreshold: &envoy_type_v3.Percent{
+			Value: threshold,
+		},
+	}
+	return c
+}
+
 func externalNameCluster(name, servicename, statName, externalName string, port int) *envoy_config_cluster_v3.Cluster {
 	return DefaultCluster(&envoy_config_cluster_v3.Cluster{
 		Name:                 name,

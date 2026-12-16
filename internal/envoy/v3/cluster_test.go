@@ -695,7 +695,7 @@ func TestCluster(t *testing.T) {
 				},
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/fb0a657aae",
+				Name:                 "default/kuard/443/915ba6e07b",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -1254,7 +1254,7 @@ func TestClustername(t *testing.T) {
 				PanicThreshold:     50,
 			},
 		},
-		want: "default/backend/80/29bd19fb7a",
+		want: "default/backend/80/a2c20710cd",
 	})
 
 	run(t, "tcp healthcheck with panic threshold", testcase{
