@@ -1645,6 +1645,21 @@ Must be within the range [100,600). If not specified, only a 200 response status
 is considered healthy.</p>
 </td>
 </tr>
+<tr>
+<td style="white-space:nowrap">
+<code>panicThreshold</code>
+<br>
+<em>
+uint32
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>The percentage of healthy hosts below which Envoy enters panic mode and
+balances traffic across all hosts, including unhealthy ones.
+Must be within the range [0,100]. If not specified or set to 0, panic mode is disabled.</p>
+</td>
+</tr>
 </tbody>
 </table>
 <h3 id="projectcontour.io/v1.HTTPInternalRedirectPolicy">HTTPInternalRedirectPolicy
@@ -4551,6 +4566,21 @@ uint32
 <td>
 <em>(Optional)</em>
 <p>The number of healthy health checks required before a host is marked healthy</p>
+</td>
+</tr>
+<tr>
+<td style="white-space:nowrap">
+<code>panicThreshold</code>
+<br>
+<em>
+uint32
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>The percentage of healthy hosts below which Envoy enters panic mode and
+balances traffic across all hosts, including unhealthy ones.
+Must be within the range [0,100]. If not specified or set to 0, panic mode is disabled.</p>
 </td>
 </tr>
 </tbody>

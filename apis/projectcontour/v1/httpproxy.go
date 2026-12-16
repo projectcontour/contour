@@ -1207,6 +1207,13 @@ type HTTPHealthCheckPolicy struct {
 	// is considered healthy.
 	// +optional
 	ExpectedStatuses []HTTPStatusRange `json:"expectedStatuses,omitempty"`
+	// The percentage of healthy hosts below which Envoy enters panic mode and
+	// balances traffic across all hosts, including unhealthy ones.
+	// Must be within the range [0,100]. If not specified or set to 0, panic mode is disabled.
+	// +optional
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=100
+	PanicThreshold uint32 `json:"panicThreshold,omitempty"`
 }
 
 type HTTPStatusRange struct {
@@ -1240,6 +1247,13 @@ type TCPHealthCheckPolicy struct {
 	// +optional
 	// +kubebuilder:validation:Minimum=0
 	HealthyThresholdCount uint32 `json:"healthyThresholdCount"`
+	// The percentage of healthy hosts below which Envoy enters panic mode and
+	// balances traffic across all hosts, including unhealthy ones.
+	// Must be within the range [0,100]. If not specified or set to 0, panic mode is disabled.
+	// +optional
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=100
+	PanicThreshold uint32 `json:"panicThreshold,omitempty"`
 }
 
 // TimeoutPolicy configures timeouts that are used for handling network requests.

@@ -6943,6 +6943,15 @@ spec:
                           maximum: 9223372035
                           minimum: 0
                           type: integer
+                        panicThreshold:
+                          description: |-
+                            The percentage of healthy hosts below which Envoy enters panic mode and
+                            balances traffic across all hosts, including unhealthy ones.
+                            Must be within the range [0,100]. If not specified or set to 0, panic mode is disabled.
+                          format: int32
+                          maximum: 100
+                          minimum: 0
+                          type: integer
                         path:
                           description: HTTP endpoint used to perform health checks
                             on upstream service
@@ -7968,6 +7977,15 @@ spec:
                         description: The interval (seconds) between health checks
                         format: int64
                         maximum: 9223372035
+                        minimum: 0
+                        type: integer
+                      panicThreshold:
+                        description: |-
+                          The percentage of healthy hosts below which Envoy enters panic mode and
+                          balances traffic across all hosts, including unhealthy ones.
+                          Must be within the range [0,100]. If not specified or set to 0, panic mode is disabled.
+                        format: int32
+                        maximum: 100
                         minimum: 0
                         type: integer
                       timeoutSeconds:

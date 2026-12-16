@@ -44,7 +44,13 @@ func Clustername(cluster *dag.Cluster) string {
 		if hc.HealthyThreshold > 0 {
 			buf += strconv.Itoa(int(hc.HealthyThreshold))
 		}
+		if hc.PanicThreshold > 0 {
+			buf += "panic" + strconv.Itoa(int(hc.PanicThreshold))
+		}
 		buf += hc.Path
+	}
+	if hc := cluster.TCPHealthCheckPolicy; hc != nil && hc.PanicThreshold > 0 {
+		buf += "panic" + strconv.Itoa(int(hc.PanicThreshold))
 	}
 	if uv := cluster.UpstreamValidation; uv != nil {
 		if len(uv.CACertificates) > 0 {
