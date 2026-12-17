@@ -1664,6 +1664,14 @@ func TestHeadersPolicyRoute(t *testing.T) {
 			expected:     &HeadersPolicy{HostRewrite: "[::1]:8080"},
 		},
 		{
+			name: "host rewrite unbracketed IPv6 literal rejected",
+			policy: &contour_v1.HeadersPolicy{
+				Set: []contour_v1.HeaderValue{{Name: "Host", Value: "::1"}},
+			},
+			allowRewrite: true,
+			expectedErr:  fmt.Errorf(`invalid host rewrite "::1": invalid IPv6 literal`),
+		},
+		{
 			name: "host rewrite bracketed hostname with port invalid",
 			policy: &contour_v1.HeadersPolicy{
 				Set: []contour_v1.HeaderValue{{Name: "Host", Value: "[example.com]:8080"}},

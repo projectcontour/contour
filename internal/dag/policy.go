@@ -286,6 +286,10 @@ func validateHostRewrite(value string) error {
 	}
 
 	if net.ParseIP(host) != nil {
+		if strings.Contains(host, ":") {
+			return fmt.Errorf("invalid host rewrite %q: invalid IPv6 literal", value)
+		}
+
 		return nil
 	}
 
