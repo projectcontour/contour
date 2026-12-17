@@ -255,25 +255,34 @@ func headersPolicyRoute(policy *contour_v1.HeadersPolicy, allowHostRewrite bool,
 
 func validateHostRewrite(value string) error {
 	host := value
+	hasPort := false
 
 	if h, port, err := net.SplitHostPort(value); err == nil {
 		host = h
+		hasPort = true
 		if _, err := strconv.ParseUint(port, 10, 16); err != nil {
 			return fmt.Errorf("invalid host rewrite %q: invalid port %q", value, port)
 		}
 	}
 
-	if strings.HasPrefix(host, "[") || strings.HasSuffix(host, "]") {
-		if !(strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]")) {
-			return fmt.Errorf("invalid host rewrite %q: invalid IPv6 literal", value)
+	if strings.HasPrefix(value, "[") {
+		if !hasPort {
+			if !strings.HasSuffix(value, "]") {
+				return fmt.Errorf("invalid host rewrite %q: invalid IPv6 literal", value)
+			}
+
+			host = value[1 : len(value)-1]
 		}
 
-		inner := host[1 : len(host)-1]
-		if strings.ContainsAny(inner, "[]") || net.ParseIP(inner) == nil {
+		if strings.ContainsAny(host, "[]") || !strings.Contains(host, ":") || net.ParseIP(host) == nil {
 			return fmt.Errorf("invalid host rewrite %q: invalid IPv6 literal", value)
 		}
 
 		return nil
+	}
+
+	if strings.HasSuffix(value, "]") {
+		return fmt.Errorf("invalid host rewrite %q: invalid IPv6 literal", value)
 	}
 
 	if net.ParseIP(host) != nil {
