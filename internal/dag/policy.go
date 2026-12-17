@@ -293,9 +293,20 @@ func validateHostRewrite(value string) error {
 		return nil
 	}
 
-	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	host = strings.TrimSuffix(host, ".")
+	if strings.IndexFunc(host, func(r rune) bool { return r > 127 }) != -1 {
+		return fmt.Errorf("invalid host rewrite %q: non-ASCII hostname", value)
+	}
+
+	host = strings.ToLower(host)
 	if msgs := validation.IsDNS1123Subdomain(host); len(msgs) != 0 {
 		return fmt.Errorf("invalid host rewrite %q: %v", value, msgs)
+	}
+
+	for _, label := range strings.Split(host, ".") {
+		if msgs := validation.IsDNS1123Label(label); len(msgs) != 0 {
+			return fmt.Errorf("invalid host rewrite %q: %v", value, msgs)
+		}
 	}
 
 	return nil

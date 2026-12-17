@@ -1804,3 +1804,10 @@ func TestHeadersPolicyRoute(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateHostRewriteBounds(t *testing.T) {
+	assert.NoError(t, validateHostRewrite("K.example.com"))
+	assert.NoError(t, validateHostRewrite(strings.Repeat("a", 63)+".com"))
+	assert.Error(t, validateHostRewrite(strings.Repeat("a", 64)+".com"))
+	assert.Error(t, validateHostRewrite("K.example.com"))
+}
