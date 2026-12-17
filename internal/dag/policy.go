@@ -16,6 +16,7 @@ package dag
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"regexp"
 	"strings"
@@ -143,6 +144,9 @@ func headersPolicyService(defaultPolicy *HeadersPolicy, policy *contour_v1.Heade
 				if HostRewriteHeader := extractHostRewriteHeaderValue(v); HostRewriteHeader != "" {
 					return nil, fmt.Errorf("rewriting %q host header with dynamic value is not supported on service", key)
 				}
+				if err := validateHostRewrite(v); err != nil {
+					return nil, err
+				}
 				userPolicy.HostRewrite = v
 			}
 			continue
@@ -204,6 +208,9 @@ func headersPolicyRoute(policy *contour_v1.HeadersPolicy, allowHostRewrite bool,
 				hostRewriteHeader = http.CanonicalHeaderKey(extractedHostRewriteHeader)
 				continue
 			}
+			if err := validateHostRewrite(entry.Value); err != nil {
+				return nil, err
+			}
 			hostRewrite = entry.Value
 			continue
 		}
@@ -243,6 +250,22 @@ func headersPolicyRoute(policy *contour_v1.HeadersPolicy, allowHostRewrite bool,
 		HostRewriteHeader: hostRewriteHeader,
 		Remove:            rl,
 	}, nil
+}
+
+func validateHostRewrite(value string) error {
+	host := value
+
+	if h, _, err := net.SplitHostPort(value); err == nil {
+		host = h
+	}
+
+	if net.ParseIP(strings.Trim(host, "[]")) == nil {
+		if msgs := validation.IsDNS1123Subdomain(strings.ToLower(host)); len(msgs) != 0 {
+			return fmt.Errorf("invalid host rewrite %q: %v", value, msgs)
+		}
+	}
+
+	return nil
 }
 
 // extractHostRewriteHeaderValue returns the value of the header

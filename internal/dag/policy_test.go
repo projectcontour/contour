@@ -1616,15 +1616,21 @@ func TestHeadersPolicyRoute(t *testing.T) {
 			},
 		},
 		{
-			name: "host rewrite allowed, by header. invalid",
+			name: "host rewrite invalid literal",
 			policy: &contour_v1.HeadersPolicy{
 				Set: []contour_v1.HeaderValue{{Name: "Host", Value: "%REQ (Test"}},
 			},
 			allowRewrite: true,
+			expectedErr:  fmt.Errorf(`invalid host rewrite "%%REQ (Test": [a lowercase RFC 1123 subdomain must consist of lower case alphanumeric characters, '-' or '.', and must start and end with an alphanumeric character (e.g. 'example.com', regex used for validation is '[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*')]`),
+		},
+		{
+			name: "host rewrite with port allowed",
+			policy: &contour_v1.HeadersPolicy{
+				Set: []contour_v1.HeaderValue{{Name: "Host", Value: "example.com:8080"}},
+			},
+			allowRewrite: true,
 			expected: &HeadersPolicy{
-				HostRewrite:       "%REQ (Test",
-				HostRewriteHeader: "",
-				Remove:            nil,
+				HostRewrite: "example.com:8080",
 			},
 		},
 		{
