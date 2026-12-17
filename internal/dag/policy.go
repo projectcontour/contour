@@ -19,6 +19,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -255,14 +256,33 @@ func headersPolicyRoute(policy *contour_v1.HeadersPolicy, allowHostRewrite bool,
 func validateHostRewrite(value string) error {
 	host := value
 
-	if h, _, err := net.SplitHostPort(value); err == nil {
+	if h, port, err := net.SplitHostPort(value); err == nil {
 		host = h
+		if _, err := strconv.ParseUint(port, 10, 16); err != nil {
+			return fmt.Errorf("invalid host rewrite %q: invalid port %q", value, port)
+		}
 	}
 
-	if net.ParseIP(strings.Trim(host, "[]")) == nil {
-		if msgs := validation.IsDNS1123Subdomain(strings.ToLower(host)); len(msgs) != 0 {
-			return fmt.Errorf("invalid host rewrite %q: %v", value, msgs)
+	if strings.HasPrefix(host, "[") || strings.HasSuffix(host, "]") {
+		if !(strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]")) {
+			return fmt.Errorf("invalid host rewrite %q: invalid IPv6 literal", value)
 		}
+
+		inner := host[1 : len(host)-1]
+		if strings.ContainsAny(inner, "[]") || net.ParseIP(inner) == nil {
+			return fmt.Errorf("invalid host rewrite %q: invalid IPv6 literal", value)
+		}
+
+		return nil
+	}
+
+	if net.ParseIP(host) != nil {
+		return nil
+	}
+
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	if msgs := validation.IsDNS1123Subdomain(host); len(msgs) != 0 {
+		return fmt.Errorf("invalid host rewrite %q: %v", value, msgs)
 	}
 
 	return nil
