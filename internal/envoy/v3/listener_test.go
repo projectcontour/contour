@@ -52,6 +52,7 @@ import (
 	contour_v1alpha1 "github.com/projectcontour/contour/apis/projectcontour/v1alpha1"
 	"github.com/projectcontour/contour/internal/dag"
 	"github.com/projectcontour/contour/internal/envoy"
+	"github.com/projectcontour/contour/internal/fixture"
 	"github.com/projectcontour/contour/internal/protobuf"
 	"github.com/projectcontour/contour/internal/timeout"
 )
@@ -242,7 +243,7 @@ func TestSocketAddress(t *testing.T) {
 func TestDownstreamTLSContext(t *testing.T) {
 	subjectNames := []string{"client-subject-name"}
 	ca := []byte("client-ca-cert")
-	crl := []byte("crl-data")
+	crl := []byte(fixture.CRL + "\n")
 
 	serverSecret := &dag.Secret{
 		Object: &core_v1.Secret{
