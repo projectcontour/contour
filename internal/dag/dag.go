@@ -16,6 +16,7 @@
 package dag
 
 import (
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"net"
@@ -727,7 +728,15 @@ func (pvc *PeerValidationContext) GetCACertificate() []byte {
 		if cert == nil {
 			continue
 		}
-		certs = append(certs, cert.Object.Data[CACertificateKey]...)
+		data := cert.Object.Data[CACertificateKey]
+		if len(data) == 0 {
+			continue
+		}
+		// Separate the bundles, the previous one might not end with a newline.
+		if len(certs) > 0 && certs[len(certs)-1] != '\n' {
+			certs = append(certs, '\n')
+		}
+		certs = append(certs, data...)
 	}
 	return certs
 }
@@ -743,12 +752,25 @@ func (pvc *PeerValidationContext) GetSubjectNames() []string {
 }
 
 // GetCRL returns the Certificate Revocation List.
+// Only the CRL blocks are returned, other PEM blocks are dropped.
 func (pvc *PeerValidationContext) GetCRL() []byte {
 	if pvc == nil || pvc.CRL == nil {
 		// No validation required.
 		return nil
 	}
-	return pvc.CRL.Object.Data[CRLKey]
+	var crls []byte
+	data := pvc.CRL.Object.Data[CRLKey]
+	for containsPEMHeader(data) {
+		var block *pem.Block
+		block, data = pem.Decode(data)
+		if block == nil {
+			break
+		}
+		if block.Type == "X509 CRL" {
+			crls = append(crls, pem.EncodeToMemory(block)...)
+		}
+	}
+	return crls
 }
 
 // A VirtualHost represents a named L4/L7 service.

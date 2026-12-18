@@ -20,6 +20,8 @@ import (
 	"github.com/stretchr/testify/require"
 	core_v1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
+
+	"github.com/projectcontour/contour/internal/fixture"
 )
 
 func TestVirtualHostValid(t *testing.T) {
@@ -125,9 +127,27 @@ func TestPeerValidationContext(t *testing.T) {
 	assert.Equal(t, []string(nil), pvc3.GetSubjectNames())
 	assert.Equal(t, []byte(nil), pvc3.GetCACertificate())
 	assert.ElementsMatch(t, []string{"subject"}, pvc4.GetSubjectNames())
-	assert.Equal(t, []byte("-cacert--cacert2-"), pvc4.GetCACertificate())
+	assert.Equal(t, []byte("-cacert-\n-cacert2-"), pvc4.GetCACertificate())
 	assert.Equal(t, []string(nil), pvc5.GetSubjectNames())
 	assert.Equal(t, []byte(nil), pvc5.GetCACertificate())
+}
+
+func TestPeerValidationContextGetCRL(t *testing.T) {
+	pvc := PeerValidationContext{
+		CRL: &Secret{
+			Object: &core_v1.Secret{
+				Data: map[string][]byte{
+					CRLKey: []byte(fixture.CA_CERT + "\n" + fixture.CRL + "\n" + fixture.PKCS8_PRIVATE_KEY),
+				},
+			},
+		},
+	}
+
+	// Only the CRL block is returned.
+	assert.Equal(t, fixture.CRL+"\n", string(pvc.GetCRL()))
+
+	var pvc2 *PeerValidationContext
+	assert.Equal(t, []byte(nil), pvc2.GetCRL())
 }
 
 func TestObserverFunc(t *testing.T) {

@@ -15,6 +15,10 @@ package dag
 
 import (
 	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rsa"
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
@@ -41,22 +45,27 @@ func validTLSSecret(secret *core_v1.Secret) error {
 		return fmt.Errorf("secret type is not %q or %q", core_v1.SecretTypeTLS, core_v1.SecretTypeOpaque)
 	}
 
-	data, ok := secret.Data[core_v1.TLSCertKey]
+	cert, ok := secret.Data[core_v1.TLSCertKey]
 	if !ok {
 		return errors.New("missing TLS certificate")
 	}
 
-	if err := validateServingBundle(data); err != nil {
+	if err := validateServingBundle(cert); err != nil {
 		return fmt.Errorf("invalid TLS certificate: %v", err)
 	}
 
-	data, ok = secret.Data[core_v1.TLSPrivateKeyKey]
+	key, ok := secret.Data[core_v1.TLSPrivateKeyKey]
 	if !ok {
 		return errors.New("missing TLS private key")
 	}
 
-	if err := validatePrivateKey(data); err != nil {
+	if err := validatePrivateKey(key); err != nil {
 		return fmt.Errorf("invalid TLS private key: %v", err)
+	}
+
+	// Envoy rejects a private key that does not match the certificate.
+	if _, err := tls.X509KeyPair(cert, key); err != nil {
+		return fmt.Errorf("invalid TLS certificate and private key: %v", err)
 	}
 
 	return nil
@@ -170,6 +179,8 @@ func containsPEMHeader(data []byte) bool {
 // CN or SAN set.
 func validateServingBundle(data []byte) error {
 	var exists bool
+	var blocks int
+	headers := countPEMHeaders(data)
 
 	// The first PEM in a bundle should always have a CN set.
 	i := 0
@@ -193,12 +204,23 @@ func validateServingBundle(data []byte) error {
 			return errors.New("certificate has no common name or subject alt name")
 		}
 
+		// Only run the key checks on the first cert in a bundle, like Envoy does.
+		if i == 0 {
+			if err := validatePublicKey(cert); err != nil {
+				return err
+			}
+		}
+
 		exists = true
 		i++
+		blocks++
 	}
 
 	if !exists {
 		return errors.New("failed to locate certificate")
+	}
+	if blocks != headers {
+		return errors.New("failed to parse PEM block")
 	}
 
 	return nil
@@ -208,6 +230,8 @@ func validateServingBundle(data []byte) error {
 // one valid certificate.
 func validateCABundle(data []byte) error {
 	var exists bool
+	var blocks int
+	headers := countPEMHeaders(data)
 
 	for containsPEMHeader(data) {
 		var block *pem.Block
@@ -218,12 +242,47 @@ func validateCABundle(data []byte) error {
 		if block.Type != "CERTIFICATE" {
 			return fmt.Errorf("unexpected block type '%s'", block.Type)
 		}
+		if _, err := x509.ParseCertificate(block.Bytes); err != nil {
+			return fmt.Errorf("failed to parse certificate: %v", err)
+		}
 
 		exists = true
+		blocks++
 	}
 
 	if !exists {
 		return errors.New("failed to locate certificate")
+	}
+	if blocks != headers {
+		return errors.New("failed to parse PEM block")
+	}
+	return nil
+}
+
+// countPEMHeaders returns the number of PEM header lines in data.
+// It is used to detect malformed blocks that pem.Decode skips.
+func countPEMHeaders(data []byte) int {
+	var headers int
+	for line := range bytes.Lines(data) {
+		line = bytes.TrimRight(line, " \t\r\n")
+		if bytes.HasPrefix(line, []byte("-----BEGIN ")) && bytes.HasSuffix(line, []byte("-----")) {
+			headers++
+		}
+	}
+	return headers
+}
+
+// validatePublicKey checks that the certificate key is supported by Envoy.
+func validatePublicKey(c *x509.Certificate) error {
+	switch key := c.PublicKey.(type) {
+	case *rsa.PublicKey:
+		if key.N.BitLen() < 2048 {
+			return fmt.Errorf("unsupported RSA key size %d, must be 2048 bits or larger", key.N.BitLen())
+		}
+	case *ecdsa.PublicKey:
+		if key.Curve != elliptic.P256() && key.Curve != elliptic.P384() && key.Curve != elliptic.P521() {
+			return fmt.Errorf("unsupported ECDSA curve %s, must be P-256, P-384 or P-521", key.Curve.Params().Name)
+		}
 	}
 	return nil
 }
@@ -238,6 +297,8 @@ func hasSubjectAltNames(c *x509.Certificate) bool {
 
 func validatePrivateKey(data []byte) error {
 	var keys int
+	var blocks int
+	headers := countPEMHeaders(data)
 
 	for containsPEMHeader(data) {
 		var block *pem.Block
@@ -266,20 +327,29 @@ func validatePrivateKey(data []byte) error {
 		default:
 			return fmt.Errorf("unexpected block type '%s'", block.Type)
 		}
+		blocks++
 	}
 
 	switch keys {
 	case 0:
 		return errors.New("failed to locate private key")
 	case 1:
-		return nil
 	default:
 		return errors.New("multiple private keys")
 	}
+	if blocks != headers {
+		return errors.New("failed to parse PEM block")
+	}
+	return nil
 }
 
-// validateCRL checks that PEM file contains at least one CRL.
+// validateCRL checks that PEM file contains at least one CRL and that
+// all CRLs can be parsed.
 func validateCRL(data []byte) error {
+	var exists bool
+	var blocks int
+	headers := countPEMHeaders(data)
+
 	for containsPEMHeader(data) {
 		var block *pem.Block
 		block, data = pem.Decode(data)
@@ -287,9 +357,19 @@ func validateCRL(data []byte) error {
 			return errors.New("failed to parse PEM block")
 		}
 		if block.Type == "X509 CRL" {
-			return nil
+			if _, err := x509.ParseRevocationList(block.Bytes); err != nil {
+				return fmt.Errorf("failed to parse CRL: %v", err)
+			}
+			exists = true
 		}
+		blocks++
 	}
 
-	return errors.New("failed to locate CRL")
+	if !exists {
+		return errors.New("failed to locate CRL")
+	}
+	if blocks != headers {
+		return errors.New("failed to parse PEM block")
+	}
+	return nil
 }

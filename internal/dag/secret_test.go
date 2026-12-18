@@ -14,13 +14,22 @@
 package dag
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
 	"errors"
 	"fmt"
+	"math/big"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tsaarni/certyaml"
 	core_v1 "k8s.io/api/core/v1"
 
 	"github.com/projectcontour/contour/internal/fixture"
@@ -43,6 +52,19 @@ func TestValidSecrets(t *testing.T) {
 		errTLSCertMissing    = errors.New(`missing TLS certificate`)
 		errInvalidSecretType = errors.New(`secret type is not "kubernetes.io/tls" or "Opaque"`)
 	)
+
+	var (
+		invalidCert = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----"
+		invalidCRL  = "-----BEGIN X509 CRL-----\nAAAA\n-----END X509 CRL-----"
+		// pem.Decode skips this block since it is not valid base64.
+		malformedCert = "-----BEGIN CERTIFICATE-----\n!!!\n-----END CERTIFICATE-----"
+		malformedKey  = "-----BEGIN RSA PRIVATE KEY-----\n!!!\n-----END RSA PRIVATE KEY-----" //nolint:gosec // disable G101, not a real key
+	)
+
+	rsa1024 := certyaml.Certificate{Subject: "cn=www.example.com", KeyType: certyaml.KeyTypeRSA, KeySize: 1024}
+	p384 := certyaml.Certificate{Subject: "cn=www.example.com", KeyType: certyaml.KeyTypeEC, KeySize: 384}
+	ed25519 := certyaml.Certificate{Subject: "cn=www.example.com", KeyType: certyaml.KeyTypeEd25519}
+	p224Cert := generateP224Certificate(t)
 
 	tests := map[string]*test{
 		"TLS Secret, single certificate": makeTest(
@@ -163,6 +185,70 @@ func TestValidSecrets(t *testing.T) {
 			errors.New("invalid TLS private key: failed to locate private key"), errEmptyCAKey, errEmptyCRLKey,
 		),
 
+		"TLS Secret, malformed PEM block before certificate": makeTest(
+			makeTLSSecret(map[string][]byte{
+				core_v1.TLSCertKey:       []byte(pemBundle(malformedCert, fixture.CERTIFICATE)),
+				core_v1.TLSPrivateKeyKey: []byte(fixture.RSA_PRIVATE_KEY),
+			}),
+			errors.New("invalid TLS certificate: failed to parse PEM block"), errEmptyCAKey, errEmptyCRLKey,
+		),
+
+		"TLS Secret, malformed PEM block between certificates": makeTest(
+			makeTLSSecret(map[string][]byte{
+				core_v1.TLSCertKey:       []byte(pemBundle(fixture.CERTIFICATE, malformedCert, fixture.CA_CERT)),
+				core_v1.TLSPrivateKeyKey: []byte(fixture.RSA_PRIVATE_KEY),
+			}),
+			errors.New("invalid TLS certificate: failed to parse PEM block"), errEmptyCAKey, errEmptyCRLKey,
+		),
+
+		"TLS Secret, malformed PEM block before private key": makeTest(
+			makeTLSSecret(map[string][]byte{
+				core_v1.TLSCertKey:       []byte(fixture.CERTIFICATE),
+				core_v1.TLSPrivateKeyKey: []byte(pemBundle(malformedKey, fixture.RSA_PRIVATE_KEY)),
+			}),
+			errors.New("invalid TLS private key: failed to parse PEM block"), errEmptyCAKey, errEmptyCRLKey,
+		),
+
+		"TLS Secret, private key does not match certificate": makeTest(
+			makeTLSSecret(map[string][]byte{
+				core_v1.TLSCertKey:       []byte(fixture.CERTIFICATE),
+				core_v1.TLSPrivateKeyKey: []byte(fixture.CA_KEY),
+			}),
+			errors.New("invalid TLS certificate and private key: tls: private key does not match public key"), errEmptyCAKey, errEmptyCRLKey,
+		),
+
+		"TLS Secret, RSA 1024 bit certificate": makeTest(
+			makeTLSSecret(map[string][]byte{
+				core_v1.TLSCertKey:       rsa1024.CertPEM(),
+				core_v1.TLSPrivateKeyKey: rsa1024.KeyPEM(),
+			}),
+			errors.New("invalid TLS certificate: unsupported RSA key size 1024, must be 2048 bits or larger"), errEmptyCAKey, errEmptyCRLKey,
+		),
+
+		"TLS Secret, EC P-224 certificate": makeTest(
+			makeTLSSecret(map[string][]byte{
+				core_v1.TLSCertKey:       []byte(p224Cert),
+				core_v1.TLSPrivateKeyKey: []byte(fixture.EC_PRIVATE_KEY),
+			}),
+			errors.New("invalid TLS certificate: unsupported ECDSA curve P-224, must be P-256, P-384 or P-521"), errEmptyCAKey, errEmptyCRLKey,
+		),
+
+		"TLS Secret, EC P-384 certificate": makeTest(
+			makeTLSSecret(map[string][]byte{
+				core_v1.TLSCertKey:       p384.CertPEM(),
+				core_v1.TLSPrivateKeyKey: p384.KeyPEM(),
+			}),
+			nil, errEmptyCAKey, errEmptyCRLKey,
+		),
+
+		"TLS Secret, Ed25519 certificate": makeTest(
+			makeTLSSecret(map[string][]byte{
+				core_v1.TLSCertKey:       ed25519.CertPEM(),
+				core_v1.TLSPrivateKeyKey: ed25519.KeyPEM(),
+			}),
+			nil, errEmptyCAKey, errEmptyCRLKey,
+		),
+
 		// The next two test cases are to cover
 		// #3496.
 		//
@@ -220,6 +306,27 @@ func TestValidSecrets(t *testing.T) {
 			errTLSCertMissing, errEmptyCAKey, errEmptyCRLKey,
 		),
 
+		"Opaque Secret, CA Cert with invalid certificate": makeTest(
+			makeOpaqueSecret(map[string][]byte{
+				CACertificateKey: []byte(invalidCert),
+			}),
+			errTLSCertMissing, errors.New(`invalid CA certificate bundle: failed to parse certificate: x509: malformed certificate`), errEmptyCRLKey,
+		),
+
+		"Opaque Secret, CA Cert with malformed PEM block before valid certificate": makeTest(
+			makeOpaqueSecret(map[string][]byte{
+				CACertificateKey: []byte(pemBundle(malformedCert, fixture.CA_CERT)),
+			}),
+			errTLSCertMissing, errors.New(`invalid CA certificate bundle: failed to parse PEM block`), errEmptyCRLKey,
+		),
+
+		"Opaque Secret, CA Cert with begin token in explanatory text": makeTest(
+			makeOpaqueSecret(map[string][]byte{
+				CACertificateKey: []byte("-----BEGIN of bundle\n" + fixture.CA_CERT + "\n-----BEGIN CERTIFICATE\n"),
+			}),
+			errTLSCertMissing, nil, errEmptyCRLKey,
+		),
+
 		"Opaque Secret, no CA Cert": makeTest(
 			makeOpaqueSecret(map[string][]byte{
 				"some-other-key": []byte("value"),
@@ -248,6 +355,34 @@ func TestValidSecrets(t *testing.T) {
 				CRLKey: []byte(""),
 			}),
 			errTLSCertMissing, errEmptyCAKey, errEmptyCRLKey,
+		),
+
+		"Opaque Secret with CA Cert and CRL in crl.pem key": makeTest(
+			makeOpaqueSecret(map[string][]byte{
+				CRLKey: []byte(pemBundle(fixture.CA_CERT, fixture.CRL)),
+			}),
+			errTLSCertMissing, errEmptyCAKey, nil,
+		),
+
+		"Opaque Secret with invalid CRL": makeTest(
+			makeOpaqueSecret(map[string][]byte{
+				CRLKey: []byte(invalidCRL),
+			}),
+			errTLSCertMissing, errEmptyCAKey, errors.New(`failed to parse CRL: x509: malformed crl`),
+		),
+
+		"Opaque Secret with CRL and invalid certificate": makeTest(
+			makeOpaqueSecret(map[string][]byte{
+				CRLKey: []byte(pemBundle(fixture.CRL, invalidCert)),
+			}),
+			errTLSCertMissing, errEmptyCAKey, nil,
+		),
+
+		"Opaque Secret with malformed PEM block before valid CRL": makeTest(
+			makeOpaqueSecret(map[string][]byte{
+				CRLKey: []byte(pemBundle(malformedCert, fixture.CRL)),
+			}),
+			errTLSCertMissing, errEmptyCAKey, errors.New(`failed to parse PEM block`),
 		),
 
 		"kubernetes.io/dockercfg Secret, with TLS cert, CA cert and CRL": {
@@ -323,6 +458,22 @@ func makeTLSSecret(data map[string][]byte) *core_v1.Secret {
 
 func makeOpaqueSecret(data map[string][]byte) *core_v1.Secret {
 	return &core_v1.Secret{Type: core_v1.SecretTypeOpaque, Data: data}
+}
+
+// generateP224Certificate returns a PEM encoded certificate with
+// EC P-224 key. Certyaml does not support P-224.
+func generateP224Certificate(t *testing.T) string {
+	key, err := ecdsa.GenerateKey(elliptic.P224(), rand.Reader)
+	require.NoError(t, err)
+	template := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "www.example.com"},
+		NotBefore:    time.Now(),
+		NotAfter:     time.Now().Add(time.Hour),
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	require.NoError(t, err)
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
 }
 
 func TestValidJWKS(t *testing.T) {

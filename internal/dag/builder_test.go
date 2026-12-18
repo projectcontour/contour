@@ -11834,6 +11834,36 @@ func TestDAGInsert(t *testing.T) {
 			},
 			want: listeners(),
 		},
+		"insert httpproxy with downstream verification, omitted ca certificate": {
+			objs: []any{
+				&contour_v1.HTTPProxy{
+					ObjectMeta: meta_v1.ObjectMeta{
+						Name:      "example-com",
+						Namespace: "default",
+					},
+					Spec: contour_v1.HTTPProxySpec{
+						VirtualHost: &contour_v1.VirtualHost{
+							Fqdn: "example.com",
+							TLS: &contour_v1.TLS{
+								SecretName:       sec1.Name,
+								ClientValidation: &contour_v1.DownstreamValidation{},
+							},
+						},
+						Routes: []contour_v1.Route{{
+							Conditions: []contour_v1.MatchCondition{{
+								Prefix: "/",
+							}},
+							Services: []contour_v1.Service{{
+								Name: s1.Name,
+								Port: 8080,
+							}},
+						}},
+					},
+				},
+				s1, sec1,
+			},
+			want: listeners(),
+		},
 		"insert httpproxy with invalid tcpproxy": {
 			objs: []any{proxy37, s1},
 			want: listeners(),
