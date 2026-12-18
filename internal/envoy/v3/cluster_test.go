@@ -654,6 +654,74 @@ func TestCluster(t *testing.T) {
 				}},
 			},
 		},
+		"tcp service with healthcheck and panic threshold": {
+			cluster: &dag.Cluster{
+				Upstream: service(s1),
+				TCPHealthCheckPolicy: &dag.TCPHealthCheckPolicy{
+					PanicThreshold: 50,
+				},
+			},
+			want: &envoy_config_cluster_v3.Cluster{
+				Name:                 "default/kuard/443/1060b87aca",
+				AltStatName:          "default_kuard_443",
+				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
+				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
+					EdsConfig:   edsConfig,
+					ServiceName: "default/kuard/http",
+				},
+				CommonLbConfig: &envoy_config_cluster_v3.Cluster_CommonLbConfig{
+					HealthyPanicThreshold: &envoy_type_v3.Percent{
+						Value: 50,
+					},
+				},
+				IgnoreHealthOnHostRemoval: true,
+				HealthChecks: []*envoy_config_core_v3.HealthCheck{{
+					Timeout:            durationOrDefault(0, envoy.HCTimeout),
+					Interval:           durationOrDefault(0, envoy.HCInterval),
+					UnhealthyThreshold: protobuf.UInt32OrDefault(0, envoy.HCUnhealthyThreshold),
+					HealthyThreshold:   protobuf.UInt32OrDefault(0, envoy.HCHealthyThreshold),
+					HealthChecker: &envoy_config_core_v3.HealthCheck_TcpHealthCheck_{
+						TcpHealthCheck: &envoy_config_core_v3.HealthCheck_TcpHealthCheck{},
+					},
+				}},
+			},
+		},
+		"http service with healthcheck and panic threshold": {
+			cluster: &dag.Cluster{
+				Upstream: service(s1),
+				HTTPHealthCheckPolicy: &dag.HTTPHealthCheckPolicy{
+					Path:           "/healthz",
+					PanicThreshold: 100,
+				},
+			},
+			want: &envoy_config_cluster_v3.Cluster{
+				Name:                 "default/kuard/443/915ba6e07b",
+				AltStatName:          "default_kuard_443",
+				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
+				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
+					EdsConfig:   edsConfig,
+					ServiceName: "default/kuard/http",
+				},
+				CommonLbConfig: &envoy_config_cluster_v3.Cluster_CommonLbConfig{
+					HealthyPanicThreshold: &envoy_type_v3.Percent{
+						Value: 100,
+					},
+				},
+				IgnoreHealthOnHostRemoval: true,
+				HealthChecks: []*envoy_config_core_v3.HealthCheck{{
+					Timeout:            durationOrDefault(0, envoy.HCTimeout),
+					Interval:           durationOrDefault(0, envoy.HCInterval),
+					UnhealthyThreshold: protobuf.UInt32OrDefault(0, envoy.HCUnhealthyThreshold),
+					HealthyThreshold:   protobuf.UInt32OrDefault(0, envoy.HCHealthyThreshold),
+					HealthChecker: &envoy_config_core_v3.HealthCheck_HttpHealthCheck_{
+						HttpHealthCheck: &envoy_config_core_v3.HealthCheck_HttpHealthCheck{
+							Path: "/healthz",
+							Host: envoy.HCHost,
+						},
+					},
+				}},
+			},
+		},
 		"use client certificate to authentication towards backend": {
 			cluster: &dag.Cluster{
 				Upstream:          service(s1, "tls"),
@@ -894,11 +962,12 @@ func TestDNSNameCluster(t *testing.T) {
 				DNSLookupFamily: "auto",
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "dnsname/http/foo.projectcontour.io",
+				Name:                 "dnsname/http/foo.projectcontour.io/80/c1a5cfb578cafae01a91",
+				AltStatName:          "dnsname_http_foo_projectcontour_io_80",
 				DnsLookupFamily:      envoy_config_cluster_v3.Cluster_AUTO,
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_STRICT_DNS),
 				LoadAssignment: &envoy_config_endpoint_v3.ClusterLoadAssignment{
-					ClusterName: "dnsname/http/foo.projectcontour.io",
+					ClusterName: "dnsname/http/foo.projectcontour.io/80/c1a5cfb578cafae01a91",
 					Endpoints: []*envoy_config_endpoint_v3.LocalityLbEndpoints{
 						{
 							LbEndpoints: []*envoy_config_endpoint_v3.LbEndpoint{
@@ -923,11 +992,12 @@ func TestDNSNameCluster(t *testing.T) {
 				DNSLookupFamily: "v4",
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "dnsname/http/foo.projectcontour.io",
+				Name:                 "dnsname/http/foo.projectcontour.io/80/23b4f1ac31c67cc50a67",
+				AltStatName:          "dnsname_http_foo_projectcontour_io_80",
 				DnsLookupFamily:      envoy_config_cluster_v3.Cluster_V4_ONLY,
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_STRICT_DNS),
 				LoadAssignment: &envoy_config_endpoint_v3.ClusterLoadAssignment{
-					ClusterName: "dnsname/http/foo.projectcontour.io",
+					ClusterName: "dnsname/http/foo.projectcontour.io/80/23b4f1ac31c67cc50a67",
 					Endpoints: []*envoy_config_endpoint_v3.LocalityLbEndpoints{
 						{
 							LbEndpoints: []*envoy_config_endpoint_v3.LbEndpoint{
@@ -952,11 +1022,12 @@ func TestDNSNameCluster(t *testing.T) {
 				DNSLookupFamily: "all",
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "dnsname/http/foo.projectcontour.io",
+				Name:                 "dnsname/http/foo.projectcontour.io/80/3fc4a884a77ef80f294e",
+				AltStatName:          "dnsname_http_foo_projectcontour_io_80",
 				DnsLookupFamily:      envoy_config_cluster_v3.Cluster_ALL,
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_LOGICAL_DNS),
 				LoadAssignment: &envoy_config_endpoint_v3.ClusterLoadAssignment{
-					ClusterName: "dnsname/http/foo.projectcontour.io",
+					ClusterName: "dnsname/http/foo.projectcontour.io/80/3fc4a884a77ef80f294e",
 					Endpoints: []*envoy_config_endpoint_v3.LocalityLbEndpoints{
 						{
 							LbEndpoints: []*envoy_config_endpoint_v3.LbEndpoint{
@@ -981,11 +1052,12 @@ func TestDNSNameCluster(t *testing.T) {
 				DNSLookupFamily: "auto",
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "dnsname/https/foo.projectcontour.io",
+				Name:                 "dnsname/https/foo.projectcontour.io/443/92e2d87ab4868b426840",
+				AltStatName:          "dnsname_https_foo_projectcontour_io_443",
 				DnsLookupFamily:      envoy_config_cluster_v3.Cluster_AUTO,
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_STRICT_DNS),
 				LoadAssignment: &envoy_config_endpoint_v3.ClusterLoadAssignment{
-					ClusterName: "dnsname/https/foo.projectcontour.io",
+					ClusterName: "dnsname/https/foo.projectcontour.io/443/92e2d87ab4868b426840",
 					Endpoints: []*envoy_config_endpoint_v3.LocalityLbEndpoints{
 						{
 							LbEndpoints: []*envoy_config_endpoint_v3.LbEndpoint{
@@ -1023,11 +1095,12 @@ func TestDNSNameCluster(t *testing.T) {
 				},
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "dnsname/https/foo.projectcontour.io",
+				Name:                 "dnsname/https/foo.projectcontour.io/443/4177316d05096dff8011",
+				AltStatName:          "dnsname_https_foo_projectcontour_io_443",
 				DnsLookupFamily:      envoy_config_cluster_v3.Cluster_AUTO,
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_STRICT_DNS),
 				LoadAssignment: &envoy_config_endpoint_v3.ClusterLoadAssignment{
-					ClusterName: "dnsname/https/foo.projectcontour.io",
+					ClusterName: "dnsname/https/foo.projectcontour.io/443/4177316d05096dff8011",
 					Endpoints: []*envoy_config_endpoint_v3.LocalityLbEndpoints{
 						{
 							LbEndpoints: []*envoy_config_endpoint_v3.LbEndpoint{
@@ -1154,6 +1227,56 @@ func TestClustername(t *testing.T) {
 			},
 		},
 		want: "default/backend/80/5c26077e1d",
+	})
+
+	run(t, "http healthcheck with panic threshold", testcase{
+		cluster: &dag.Cluster{
+			Upstream: &dag.Service{
+				Weighted: dag.WeightedService{
+					Weight:           1,
+					ServiceName:      "backend",
+					ServiceNamespace: "default",
+					ServicePort: core_v1.ServicePort{
+						Name:       "http",
+						Protocol:   "TCP",
+						Port:       80,
+						TargetPort: intstr.FromInt(6502),
+					},
+				},
+			},
+			LoadBalancerPolicy: "Random",
+			HTTPHealthCheckPolicy: &dag.HTTPHealthCheckPolicy{
+				Path:               "/healthz",
+				Interval:           5 * time.Second,
+				Timeout:            30 * time.Second,
+				UnhealthyThreshold: 3,
+				HealthyThreshold:   1,
+				PanicThreshold:     50,
+			},
+		},
+		want: "default/backend/80/a2c20710cd",
+	})
+
+	run(t, "tcp healthcheck with panic threshold", testcase{
+		cluster: &dag.Cluster{
+			Upstream: &dag.Service{
+				Weighted: dag.WeightedService{
+					Weight:           1,
+					ServiceName:      "backend",
+					ServiceNamespace: "default",
+					ServicePort: core_v1.ServicePort{
+						Name:       "http",
+						Protocol:   "TCP",
+						Port:       80,
+						TargetPort: intstr.FromInt(6502),
+					},
+				},
+			},
+			TCPHealthCheckPolicy: &dag.TCPHealthCheckPolicy{
+				PanicThreshold: 50,
+			},
+		},
+		want: "default/backend/80/1060b87aca",
 	})
 
 	cluster1 := &dag.Cluster{

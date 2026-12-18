@@ -16,10 +16,10 @@ package dag
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -500,16 +500,14 @@ func (p *HTTPProxyProcessor) computeHTTPProxy(proxy *contour_v1.HTTPProxy) {
 					var port int
 					switch {
 					case len(jwksURL.Port()) > 0:
-						p, err := strconv.Atoi(jwksURL.Port())
+						// jwksURL.Port() only returns a numeric value, but it can be out of range.
+						p, err := strconv.ParseUint(jwksURL.Port(), 10, 16)
 						if err != nil {
-							// This theoretically shouldn't be possible as jwksURL.Port() will
-							// only return a value if it's numeric, but we need to convert to
-							// int anyway so handle the error.
 							validCond.AddErrorf(contour_v1.ConditionTypeJWTVerificationError, "RemoteJWKSPortInvalid",
 								"Spec.VirtualHost.JWTProviders.RemoteJWKS.URI has an invalid port: %s", err)
 							return
 						}
-						port = p
+						port = int(p)
 					case jwksURL.Scheme == "http":
 						port = 80
 					case jwksURL.Scheme == "https":
@@ -676,8 +674,11 @@ func addRoutes(vhost vhost, routes []*Route) {
 
 func (p *HTTPProxyProcessor) addStatusBadGatewayRoute(routes []*Route, conds []contour_v1.MatchCondition, proxy *contour_v1.HTTPProxy) []*Route {
 	if len(conds) > 0 {
+		// Include conditions are prefix only, so no regex is merged and no error can be returned.
+		pathMatchCondition, _ := mergePathMatchConditions(conds)
+
 		route := &Route{
-			PathMatchCondition:        mergePathMatchConditions(conds),
+			PathMatchCondition:        pathMatchCondition,
 			HeaderMatchConditions:     mergeHeaderMatchConditions(conds),
 			QueryParamMatchConditions: mergeQueryParamMatchConditions(conds),
 			DirectResponse:            directResponse(http.StatusBadGateway, ""),
@@ -867,16 +868,30 @@ func (p *HTTPProxyProcessor) computeRoutes(
 
 		irp := internalRedirectPolicy(route.InternalRedirectPolicy)
 
+		retry, err := retryPolicy(route.RetryPolicy)
+		if err != nil {
+			validCond.AddErrorf(contour_v1.ConditionTypeRouteError, "RetryPolicyNotValid",
+				"route.retryPolicy is invalid: %s", err)
+			return nil
+		}
+
 		directPolicy := directResponsePolicy(route.DirectResponsePolicy)
 
+		pathMatchCondition, err := mergePathMatchConditions(routeConditions)
+		if err != nil {
+			validCond.AddErrorf(contour_v1.ConditionTypeRouteError, "PathMatchConditionsNotValid",
+				"route: %s", err)
+			return nil
+		}
+
 		r := &Route{
-			PathMatchCondition:        mergePathMatchConditions(routeConditions),
+			PathMatchCondition:        pathMatchCondition,
 			HeaderMatchConditions:     mergeHeaderMatchConditions(routeConditions),
 			QueryParamMatchConditions: mergeQueryParamMatchConditions(routeConditions),
 			Websocket:                 route.EnableWebsockets,
 			HTTPSUpgrade:              routeEnforceTLS(enforceTLS, route.PermitInsecure && !p.DisablePermitInsecure),
 			TimeoutPolicy:             rtp,
-			RetryPolicy:               retryPolicy(route.RetryPolicy),
+			RetryPolicy:               retry,
 			RequestHeadersPolicy:      reqHP,
 			ResponseHeadersPolicy:     respHP,
 			CookieRewritePolicies:     cookieRP,
@@ -979,10 +994,11 @@ func (p *HTTPProxyProcessor) computeRoutes(
 
 		healthPolicy, err := httpHealthCheckPolicy(route.HealthCheckPolicy)
 		if err != nil {
-			validCond.AddError(contour_v1.ConditionTypeRouteError, "HealthCheckPolicyInvalid", err.Error())
-			return nil
+			validCond.AddWarningf(contour_v1.ConditionTypeSpecError, "IgnoredField",
+				"ignoring field %q; %s", "Spec.Routes.HealthCheckPolicy", err)
 		}
 
+		var totalWeight int64
 		for _, service := range route.Services {
 			if service.Port < 1 || service.Port > 65535 {
 				validCond.AddErrorf(contour_v1.ConditionTypeServiceError, "ServicePortInvalid",
@@ -1123,7 +1139,15 @@ func (p *HTTPProxyProcessor) computeRoutes(
 				}
 			} else {
 				r.Clusters = append(r.Clusters, c)
+				totalWeight += service.Weight
 			}
+		}
+		// Envoy rejects routes where the sum of weights exceeds uint32.
+		// https://github.com/envoyproxy/envoy/blob/v1.40.2/source/common/router/weighted_cluster_specifier.cc#L152-L157
+		if totalWeight > math.MaxUint32 {
+			validCond.AddError(contour_v1.ConditionTypeServiceError, "ServiceWeightInvalid",
+				"sum of service weights must not exceed 4294967295")
+			return nil
 		}
 		if len(r.Clusters) == 0 && route.RequestRedirectPolicy == nil && route.DirectResponsePolicy == nil {
 			r.DirectResponse = directResponse(http.StatusServiceUnavailable, "")
@@ -1195,11 +1219,12 @@ func toIPFilterRules(allowPolicy, denyPolicy []contour_v1.IPFilterPolicy, validC
 				unparsedCIDR += "/32"
 			}
 		}
-		var cidr *net.IPNet
-		_, cidr, err = net.ParseCIDR(unparsedCIDR)
-		if err != nil {
+		_, cidr, parseErr := net.ParseCIDR(unparsedCIDR)
+		if parseErr != nil {
 			validCond.AddErrorf(contour_v1.ConditionTypeIPFilterError, "InvalidCIDR",
-				"%s failed to parse: %s", p.CIDR, err)
+				"%s failed to parse: %s", p.CIDR, parseErr)
+			// Keep the error so that a later valid entry does not clear it.
+			err = parseErr
 			continue
 		}
 		filters = append(filters, IPFilterRule{
@@ -1251,10 +1276,15 @@ func (p *HTTPProxyProcessor) processHTTPProxyTCPProxy(validCond *contour_v1.Deta
 	}
 
 	if len(tcpproxy.Services) > 0 {
+		healthPolicy, err := tcpHealthCheckPolicy(tcpproxy.HealthCheckPolicy)
+		if err != nil {
+			validCond.AddWarningf(contour_v1.ConditionTypeTCPProxyError, "IgnoredField",
+				"ignoring field %q; %s", "Spec.TCPProxy.HealthCheckPolicy", err)
+		}
+
 		var proxy TCPProxy
 		for _, service := range httpproxy.Spec.TCPProxy.Services {
 			var healthPort int
-			healthPolicy := tcpHealthCheckPolicy(tcpproxy.HealthCheckPolicy)
 			if healthPolicy != nil && service.HealthPort > 0 {
 				healthPort = service.HealthPort
 			} else {
@@ -1808,7 +1838,7 @@ func toCORSPolicy(policy *contour_v1.CORSPolicy) (*CORSPolicy, error) {
 		if parseURLErr != nil ||
 			parsedURL.Scheme == "" || parsedURL.Host == "" ||
 			parsedURL.Scheme+"://"+parsedURL.Host != ao {
-			_, regexErr := regexp.Compile(ao)
+			regexErr := ValidateRegex(ao)
 			if regexErr != nil {
 				return CORSAllowOriginMatch{}, errors.New("allowed origin is invalid exact match and invalid regex match")
 			}
@@ -1870,7 +1900,10 @@ type matchConditionAggregate struct {
 func includeMatchConditionsIdentical(includeConds []contour_v1.MatchCondition, seenConds map[string][]matchConditionAggregate) bool {
 	pathPrefix := ""
 
-	switch pathPrefixRef := mergePathMatchConditions(includeConds).(type) {
+	// Include conditions are prefix only, so no regex is merged and no error can be returned.
+	mergedCond, _ := mergePathMatchConditions(includeConds)
+
+	switch pathPrefixRef := mergedCond.(type) {
 	case *PrefixMatchCondition:
 		pathPrefix = pathPrefixRef.Prefix
 	default:

@@ -181,7 +181,7 @@ The cluster configuration block can be used to configure various parameters for 
 | max-requests-per-connection       | int    | none    | This field specifies the maximum requests for upstream connections. If not specified, there is no limit                                                                         |
 | circuit-breakers       | [CircuitBreakers](#circuit-breakers)    | none    | This field specifies the default value for [circuit-breaker-annotations](https://projectcontour.io/docs/main/config/annotations/) for services that don't specify them.                                                                    |
 | per-connection-buffer-limit-bytes | int    | 1MiB*   | This field specifies the soft limit on size of the cluster’s new connection read and write buffer. If not specified, Envoy defaults of 1MiB apply                               |
-| upstream-tls |  UpstreamTLS   |    | [Upstream TLS configuration](#upstream-tls)                            |
+| upstream-tls |  UpstreamTLS   |    | [Upstream TLS configuration](#upstream-tls-configuration)                            |
 
 _This is Envoy's default setting value and is not explicitly configured by Contour._
 
@@ -211,6 +211,8 @@ The listener configuration block can be used to configure various parameters for
 | max-requests-per-io-cycle         | int    | none    | Defines the limit on number of HTTP requests that Envoy will process from a single connection in a single I/O cycle. Requests over this limit are processed in subsequent I/O cycles. Can be used as a mitigation for CVE-2023-44487 when abusive traffic is detected. Configures the `http.max_requests_per_io_cycle` Envoy runtime setting. The default value when this is not set is no limit. |
 | http2-max-concurrent-streams      | int    | none    | Defines the value for SETTINGS_MAX_CONCURRENT_STREAMS Envoy will advertise in the SETTINGS frame in HTTP/2 connections and the limit for concurrent streams allowed for a peer on a single HTTP/2 connection. It is recommended to not set this lower than 100 but this field can be used to bound resource usage by HTTP/2 connections and mitigate attacks like CVE-2023-44487. The default value when this is not set is unlimited. |
 | max-connections-to-accept-per-socket-event | int | none | Defines the maximum number of connections Envoy will accept from the kernel per event loop iteration. If no value is provided, Envoy will accept all pending connections at once. It is recommended to set this to a low value. |
+| max-request-body-bytes            | int    | none    | Defines the maximum request body size in bytes for all routes. Requests with a larger body are rejected with 413. Minimum value is 1. If not specified, there is no limit.<br /><br />_Note: Not compatible with WebSocket or gRPC client-streaming and bidirectional streaming calls. The limit counts the total data the client sends over the connection or call, so long-lived streams are closed once it is exceeded, even if each message is small. Clients see a connection reset or a failed gRPC call instead of 413._ |
+| proxy-protocol-settings           | ProxyProtocolSettings | | The [PROXY protocol settings](#proxy-protocol-settings), for example to derive `X-Forwarded-Proto` from the PROXY protocol destination port when a load balancer in front of Envoy terminates TLS. |
 
 _This is Envoy's default setting value and is not explicitly configured by Contour._
 
@@ -297,6 +299,20 @@ Metrics and health endpoints cannot have the same port number when metrics are s
 | tos             | int    | 0       | Defines the value for IPv4 TOS field (including 6 bit DSCP field) for IP packets originating from Envoy listeners. Single value is applied to all listeners. The value must be in the range 0-255, 0 means socket option is not set. If listeners are bound to IPv6-only addresses, setting this option will cause an error. |
 | traffic-class   | int    | 0       | Defines the value for IPv6 Traffic Class field (including 6 bit DSCP field) for IP packets originating from the Envoy listeners. Single value is applied to all listeners. The value must be in the range 0-255, 0 means socket option is not set. If listeners are bound to IPv4-only addresses, setting this option will cause an error. |
 
+### PROXY Protocol Settings
+
+Settings that apply when PROXY protocol is enabled with `--use-proxy-protocol`; Contour rejects them without it.
+
+The destination port lists make Envoy derive the `X-Forwarded-Proto` header from the destination port in the PROXY protocol header instead of from the TLS state of the connection it accepted.
+Use this when a layer 4 load balancer in front of Envoy terminates TLS and forwards plaintext with PROXY protocol, for example an AWS NLB with a TLS listener: every connection Envoy accepts is then plaintext, so `X-Forwarded-Proto` would always be `http`, and anything that redirects HTTP to HTTPS based on that header, in the application or in an HTTPProxy route, would redirect in a loop.
+A destination port in neither list keeps Envoy's default behavior.
+A listed port takes precedence over the TLS state of the connection to Envoy.
+See [the Envoy documentation][16] and the [PROXY protocol guide][17] for more information.
+
+| Field Name              | Type  | Default | Description                                                                   |
+| ----------------------- | ----- | ------- | ----------------------------------------------------------------------------- |
+| https-destination-ports | []int | none    | PROXY protocol destination ports for which `X-Forwarded-Proto` is set to `https`, for example `[443]`. At most 16 ports. |
+| http-destination-ports  | []int | none    | PROXY protocol destination ports for which `X-Forwarded-Proto` is set to `http`, for example `[80]`. At most 16 ports. At least one of the two lists must be set, and a port must not appear in both. |
 
 ### Circuit Breakers
 
@@ -309,11 +325,12 @@ Metrics and health endpoints cannot have the same port number when metrics are s
 
 ### Compression Parameters
 
-Sets the compression configuration applied in the compression HTTP filter of the default Listener filters.
+Sets the compression configuration applied in the compression HTTP filters of the default Listener filters. Use `algorithms` to enable one or more encodings so Envoy can negotiate from `Accept-Encoding`. An empty `algorithms` list disables compression.
 
 | Field Name | Type   | Default | Description             |
 |------------|--------|--------|-------------------------|
-| algorithm  | string | "gzip" | Compression algorithm. Setting this to `disabled` will make Envoy skip "Accept-Encoding: gzip,deflate" request header and always return uncompressed response. Values:`gzip` (default), `brotli`, `zstd`, `disabled`. |
+| algorithm   | string        | "gzip" | **Deprecated.** Use `algorithms` instead. Single compression algorithm. Setting this to `disabled` will make Envoy not compress responses. Responses already compressed by the upstream are passed through unchanged. Values: `gzip` (default), `brotli`, `zstd`, `disabled`. Mutually exclusive with `algorithms`. |
+| algorithms  | string array  | "gzip" | Compression algorithms. An empty list disables compression. A populated list installs one compressor filter per entry and negotiates the encoding from the request `Accept-Encoding` header. The first entry is preferred if the client accepts it and has no stronger preference. Values: `gzip`, `brotli`, `zstd`. Cannot include `disabled`. Mutually exclusive with `algorithm`. |
 
 ### Overload Manager Enforced Health Listener Config
 
@@ -521,6 +538,9 @@ data:
     #  socket-options:
     #    tos: 64
     #    traffic-class: 64
+    #  proxy-protocol-settings:
+    #    https-destination-ports: [443]
+    #    http-destination-ports: [80]
     #
     # omEnforcedHealthListener:
     #   address: 0.0.0.0
@@ -570,7 +590,7 @@ connects to Contour:
 | <nobr>--dns-lookup-family</nobr>       | auto              | Defines what DNS Resolution Policy to use for Envoy -> Contour cluster name lookup. Either v4, v6, auto or all.                                                                                                   |
 | <nobr>--log-format                     | text              | Log output format for Contour. Either text or json. |
 | <nobr>--overload-max-heap              | 0                 | Defines the maximum heap memory of the envoy controlled by the overload manager. When the value is greater than 0, the overload manager is enabled, and when envoy reaches 95% of the maximum heap size, it performs a shrink heap operation. When it reaches 98% of the maximum heap size, Envoy Will stop accepting requests. |
-| <nobr>--overload-downstream-max-conn              | 0                 | 	OverloadMaxDownstreamConn defines the envoy global downstream connection limit controlled by the overload manager. When the value is greater than 0 the overload manager is enabled and listeners will begin rejecting connections when the the connection threshold is hit. Metrics and health listeners are not subject to the connection limits, however, they still count against the global limit. |
+| <nobr>--overload-downstream-max-conn              | 0                 | 	OverloadMaxDownstreamConn defines the envoy global downstream connection limit controlled by the overload manager. When the value is greater than 0 the overload manager is enabled and listeners will begin rejecting connections when the connection threshold is hit. Metrics and health listeners are not subject to the connection limits, however, they still count against the global limit. |
 
 
 [1]: {{< param github_url>}}/tree/{{< param branch >}}/examples/contour/01-contour-config.yaml
@@ -588,3 +608,5 @@ connects to Contour:
 [13]: https://www.envoyproxy.io/docs/envoy/latest/api-v3/extensions/filters/network/http_connection_manager/v3/http_connection_manager.proto#envoy-v3-api-field-extensions-filters-network-http-connection-manager-v3-httpconnectionmanager-delayed-close-timeout
 [14]: https://www.envoyproxy.io/docs/envoy/latest/api-v3/config/listener/v3/listener.proto#config-listener-v3-listener-connectionbalanceconfig
 [15]: https://www.envoyproxy.io/docs/envoy/latest/api-v3/extensions/filters/network/http_connection_manager/v3/http_connection_manager.proto?highlight=strip_trailing_host_dot
+[16]: https://www.envoyproxy.io/docs/envoy/latest/api-v3/extensions/filters/network/http_connection_manager/v3/http_connection_manager.proto#envoy-v3-api-msg-extensions-filters-network-http-connection-manager-v3-forwardprotoconfig
+[17]: guides/proxy-proto.md

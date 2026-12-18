@@ -178,7 +178,81 @@ func TestPathMatchCondition(t *testing.T) {
 			}, {
 				Regex: "/v[0-9]+",
 			}},
-			want: &RegexMatchCondition{Regex: "/api/v[0-9]+"},
+			want: &RegexMatchCondition{Regex: "/api(?:/v[0-9]+)"},
+		},
+		"exploit scenario - prefix escape via regex alternation": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Prefix: "/team-a",
+			}, {
+				Regex: "/x|/admin/.*",
+			}},
+			want: &RegexMatchCondition{Regex: "/team-a(?:/x|/admin/.*)"},
+		},
+		"exploit scenario - prefix metacharacter escape": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Prefix: "/v1.0",
+			}, {
+				Regex: "/.*",
+			}},
+			want: &RegexMatchCondition{Regex: `/v1\.0(?:/.*)`},
+		},
+		"child regex with escaped backslash before Q": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Prefix: "/team-a",
+			}, {
+				Regex: `/\\Qfoo`,
+			}},
+			want: &RegexMatchCondition{Regex: `/team-a(?:/\\Qfoo)`},
+		},
+		"regex alternation where every alternative stays in include prefix": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Prefix: "/team-a",
+			}, {
+				Regex: "/x|/y",
+			}},
+			want: &RegexMatchCondition{Regex: "/team-a(?:/x|/y)"},
+		},
+		"regex with capture group alternation in include prefix": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Prefix: "/team-a",
+			}, {
+				Regex: "/(dev|staging)/.*",
+			}},
+			want: &RegexMatchCondition{Regex: "/team-a(?:/(dev|staging)/.*)"},
+		},
+		"regex with repeated leading slash stays in include prefix": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Prefix: "/team-a",
+			}, {
+				Regex: "/+b/.*",
+			}},
+			want: &RegexMatchCondition{Regex: "/team-a(?:/+b/.*)"},
+		},
+		"regex under nested include prefixes": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Prefix: "/team-a/",
+			}, {
+				Prefix: "/sub/",
+			}, {
+				Regex: "/v[0-9]+/.*",
+			}},
+			want: &RegexMatchCondition{Regex: "/team-a/sub(?:/v[0-9]+/.*)"},
+		},
+		"regex under include prefix with repeated slashes": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Prefix: "/a//b",
+			}, {
+				Regex: "/x",
+			}},
+			want: &RegexMatchCondition{Regex: "/a/b(?:/x)"},
+		},
+		"regex under include prefix / is not restricted": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Prefix: "/",
+			}, {
+				Regex: "/x|.*",
+			}},
+			want: &RegexMatchCondition{Regex: "/x|.*"},
 		},
 		"header condition": {
 			matchconditions: []contour_v1.MatchCondition{{
@@ -197,8 +271,123 @@ func TestPathMatchCondition(t *testing.T) {
 
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			got := mergePathMatchConditions(tc.matchconditions)
+			got, err := mergePathMatchConditions(tc.matchconditions)
+			require.NoError(t, err)
 			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestPathMatchConditionError(t *testing.T) {
+	tests := map[string]struct {
+		matchconditions []contour_v1.MatchCondition
+		wantErr         string
+	}{
+		"regex invalid after merging with include prefix": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Prefix: "/team-a",
+			}, {
+				Regex: `/\Qfoo`,
+			}},
+			wantErr: "regex invalid after merging with include prefix",
+		},
+		"regex alternative without leading slash leaves include prefix": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Prefix: "/a",
+			}, {
+				Regex: "/x|dmin.*",
+			}},
+			wantErr: "regex can match paths outside the include prefix",
+		},
+		"regex optional leading slash leaves include prefix": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Prefix: "/a",
+			}, {
+				Regex: "/?dmin.*",
+			}},
+			wantErr: "regex can match paths outside the include prefix",
+		},
+		"regex alternative without leading slash leaves include prefix with trailing slash": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Prefix: "/team-a/",
+			}, {
+				Regex: "/x|b/.*",
+			}},
+			wantErr: "regex can match paths outside the include prefix",
+		},
+		"regex optional leading slash leaves include prefix with trailing slash": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Prefix: "/team-a/",
+			}, {
+				Regex: "/?b/.*",
+			}},
+			wantErr: "regex can match paths outside the include prefix",
+		},
+		"regex repeatable leading slash leaves include prefix with trailing slash": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Prefix: "/team-a/",
+			}, {
+				Regex: "/*b/.*",
+			}},
+			wantErr: "regex can match paths outside the include prefix",
+		},
+		"regex alternative without leading slash leaves include prefix without trailing slash": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Prefix: "/team-a",
+			}, {
+				Regex: "/x|b/.*",
+			}},
+			wantErr: "regex can match paths outside the include prefix",
+		},
+		"regex zero repetitions of leading slash leaves include prefix": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Prefix: "/team-a",
+			}, {
+				Regex: "/{0}b/.*",
+			}},
+			wantErr: "regex can match paths outside the include prefix",
+		},
+		"regex optional repetition of leading slash leaves include prefix": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Prefix: "/team-a",
+			}, {
+				Regex: "/{0,1}b/.*",
+			}},
+			wantErr: "regex can match paths outside the include prefix",
+		},
+		"regex empty alternative leaves include prefix": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Prefix: "/team-a",
+			}, {
+				Regex: "/|b",
+			}},
+			wantErr: "regex can match paths outside the include prefix",
+		},
+		"regex matching the bare include prefix is rejected": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Prefix: "/team-a/",
+			}, {
+				Regex: "/?$",
+			}},
+			wantErr: "regex can match paths outside the include prefix",
+		},
+		"regex leaves include prefix through nested include with prefix /": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Prefix: "/team-a",
+			}, {
+				Prefix: "/",
+			}, {
+				Regex: "/?b/.*",
+			}},
+			wantErr: "regex can match paths outside the include prefix",
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			got, err := mergePathMatchConditions(tc.matchconditions)
+			require.EqualError(t, err, tc.wantErr)
+			assert.Nil(t, got)
 		})
 	}
 }
@@ -926,6 +1115,24 @@ func TestRegexMatchConditionsValid(t *testing.T) {
 				Regex: "/[a-zA-Z+",
 			}},
 			want: false,
+		},
+		"regex with unsupported hex escape": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Regex: `/\x{20AC}`,
+			}},
+			want: false,
+		},
+		"regex with unsupported Unicode class": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Regex: `/\pp`,
+			}},
+			want: false,
+		},
+		"regex with supported escapes": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Regex: `/\x41\377\d\\x\.`,
+			}},
+			want: true,
 		},
 	}
 

@@ -7,7 +7,7 @@ metadata:
   name: externaldns
   namespace: default
 spec:
-  externalName: foo-basic.bar.com
+  externalName: foo-basic.bar.com.
   ports:
   - name: http
     port: 80

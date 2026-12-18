@@ -14,6 +14,7 @@
 package v3
 
 import (
+	"fmt"
 	"net"
 	"strings"
 	"time"
@@ -77,6 +78,12 @@ func (e *EnvoyGen) Cluster(c *dag.Cluster) *envoy_config_cluster_v3.Cluster {
 	// Drain connections immediately if using healthchecks and the endpoint is known to be removed
 	if c.HTTPHealthCheckPolicy != nil || c.TCPHealthCheckPolicy != nil {
 		cluster.IgnoreHealthOnHostRemoval = true
+	}
+
+	if threshold := healthyPanicThreshold(c); threshold > 0 {
+		cluster.CommonLbConfig.HealthyPanicThreshold = &envoy_type_v3.Percent{
+			Value: float64(threshold),
+		}
 	}
 
 	applyCircuitBreakers(cluster, service.CircuitBreakers)
@@ -214,6 +221,12 @@ func (e *EnvoyGen) DNSNameCluster(c *dag.DNSNameCluster) *envoy_config_cluster_v
 	cluster := clusterDefaults()
 
 	cluster.Name = envoy.DNSNameClusterName(c)
+
+	// Envoy takes the envoy_cluster_name tag from the stat name up to the
+	// first dot, so the hostname in the cluster name would cut it short.
+	// The hash is left out to get one stable stat name per upstream server.
+	cluster.AltStatName = fmt.Sprintf("dnsname_%s_%s_%d", c.Scheme, strings.ReplaceAll(c.Address, ".", "_"), c.Port)
+
 	cluster.DnsLookupFamily = parseDNSLookupFamily(c.DNSLookupFamily)
 
 	clusterType := envoy_config_cluster_v3.Cluster_STRICT_DNS
@@ -269,6 +282,19 @@ func edshealthcheck(c *dag.Cluster) []*envoy_config_core_v3.HealthCheck {
 
 	return []*envoy_config_core_v3.HealthCheck{
 		tcpHealthCheck(c),
+	}
+}
+
+// healthyPanicThreshold returns the healthy panic threshold percentage
+// configured in the health check policy of the cluster, or 0 if not set.
+func healthyPanicThreshold(c *dag.Cluster) uint32 {
+	switch {
+	case c.HTTPHealthCheckPolicy != nil:
+		return c.HTTPHealthCheckPolicy.PanicThreshold
+	case c.TCPHealthCheckPolicy != nil:
+		return c.TCPHealthCheckPolicy.PanicThreshold
+	default:
+		return 0
 	}
 }
 

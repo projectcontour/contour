@@ -63,7 +63,7 @@ type ContourConfigurationSpec struct {
 	EnableExternalNameService *bool `json:"enableExternalNameService,omitempty"`
 
 	// GlobalExternalAuthorization allows envoys external authorization filter
-	// to be enabled for all virtual hosts.
+	// to be enabled for all HTTPProxy virtual hosts.
 	// +optional
 	GlobalExternalAuthorization *contour_v1.AuthorizationServer `json:"globalExtAuth,omitempty"`
 
@@ -96,19 +96,24 @@ type FeatureFlags []string
 type CircuitBreakers struct {
 	// The maximum number of connections that a single Envoy instance allows to the Kubernetes Service; defaults to 1024.
 	// +optional
+	// +kubebuilder:validation:Minimum=0
 	MaxConnections uint32 `json:"maxConnections,omitempty" yaml:"max-connections,omitempty"`
 	// The maximum number of pending requests that a single Envoy instance allows to the Kubernetes Service; defaults to 1024.
 	// +optional
+	// +kubebuilder:validation:Minimum=0
 	MaxPendingRequests uint32 `json:"maxPendingRequests,omitempty" yaml:"max-pending-requests,omitempty"`
 	// The maximum parallel requests a single Envoy instance allows to the Kubernetes Service; defaults to 1024
 	// +optional
+	// +kubebuilder:validation:Minimum=0
 	MaxRequests uint32 `json:"maxRequests,omitempty" yaml:"max-requests,omitempty"`
 	// The maximum number of parallel retries a single Envoy instance allows to the Kubernetes Service; defaults to 3.
 	// +optional
+	// +kubebuilder:validation:Minimum=0
 	MaxRetries uint32 `json:"maxRetries,omitempty" yaml:"max-retries,omitempty"`
 
 	// PerHostMaxConnections is the maximum number of connections
 	// that Envoy will allow to each individual host in a cluster.
+	// +kubebuilder:validation:Minimum=0
 	PerHostMaxConnections uint32 `json:"perHostMaxConnections,omitempty" yaml:"per-host-max-connections,omitempty"`
 }
 
@@ -341,6 +346,7 @@ type DebugConfig struct {
 }
 
 // EnvoyListenerConfig hold various configurable Envoy listener values.
+// +kubebuilder:validation:XValidation:message="proxyProtocolSettings requires useProxyProtocol",rule="!has(self.proxyProtocolSettings) || (has(self.useProxyProtocol) && self.useProxyProtocol)"
 type EnvoyListenerConfig struct {
 	// Use PROXY protocol for all listeners.
 	//
@@ -451,6 +457,54 @@ type EnvoyListenerConfig struct {
 	// +kubebuilder:validation:Minimum=1
 	// +optional
 	MaxConnectionsToAcceptPerSocketEvent *uint32 `json:"maxConnectionsToAcceptPerSocketEvent,omitempty"`
+
+	// MaxRequestBodyBytes defines the maximum request body size in bytes for all routes.
+	// Requests with a larger body are rejected with 413. Minimum value is 1.
+	// If not specified, there is no limit.
+	//
+	// Note: Not compatible with WebSocket or gRPC client-streaming and
+	// bidirectional streaming calls. The limit counts the total data the client
+	// sends over the connection or call, so long-lived streams are closed once
+	// it is exceeded, even if each message is small. Clients see a connection
+	// reset or a failed gRPC call instead of 413.
+	//
+	// +kubebuilder:validation:Minimum=1
+	// +optional
+	MaxRequestBodyBytes *uint64 `json:"maxRequestBodyBytes,omitempty"`
+
+	// ProxyProtocolSettings configures how Envoy uses the PROXY protocol header.
+	// Requires useProxyProtocol.
+	//
+	// +optional
+	ProxyProtocolSettings *ProxyProtocolSettings `json:"proxyProtocolSettings,omitempty"`
+}
+
+// ProxyProtocolSettings defines settings that apply when PROXY protocol is
+// enabled with useProxyProtocol.
+// +kubebuilder:validation:XValidation:message="at least one of httpsDestinationPorts or httpDestinationPorts must be set",rule="(has(self.httpsDestinationPorts) && size(self.httpsDestinationPorts) > 0) || (has(self.httpDestinationPorts) && size(self.httpDestinationPorts) > 0)"
+// +kubebuilder:validation:XValidation:message="a port must not be in both httpsDestinationPorts and httpDestinationPorts",rule="!has(self.httpsDestinationPorts) || !has(self.httpDestinationPorts) || !self.httpsDestinationPorts.exists(p, p in self.httpDestinationPorts)"
+type ProxyProtocolSettings struct {
+	// HTTPSDestinationPorts lists the PROXY protocol destination ports for which
+	// X-Forwarded-Proto is set to "https", for example 443, instead of deriving
+	// it from the TLS state of the accepted connection. Use it when a load
+	// balancer terminates TLS and forwards plaintext with PROXY protocol.
+	// At least one of httpsDestinationPorts and httpDestinationPorts must be set,
+	// and a port must not appear in both.
+	//
+	// +kubebuilder:validation:items:Minimum=1
+	// +kubebuilder:validation:items:Maximum=65535
+	// +kubebuilder:validation:MaxItems=16
+	// +optional
+	HTTPSDestinationPorts []uint32 `json:"httpsDestinationPorts,omitempty"`
+
+	// HTTPDestinationPorts lists the PROXY protocol destination ports for which
+	// X-Forwarded-Proto is set to "http", for example 80.
+	//
+	// +kubebuilder:validation:items:Minimum=1
+	// +kubebuilder:validation:items:Maximum=65535
+	// +kubebuilder:validation:MaxItems=16
+	// +optional
+	HTTPDestinationPorts []uint32 `json:"httpDestinationPorts,omitempty"`
 }
 
 // SocketOptions defines configurable socket options for Envoy listeners.

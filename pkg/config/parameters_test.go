@@ -332,12 +332,69 @@ func TestTLSParametersValidation(t *testing.T) {
 }
 
 func TestCompressionValidation(t *testing.T) {
-	require.NoError(t, CompressionParameters{""}.Validate())
-	require.NoError(t, CompressionParameters{CompressionBrotli}.Validate())
-	require.NoError(t, CompressionParameters{CompressionDisabled}.Validate())
-	require.NoError(t, CompressionParameters{CompressionGzip}.Validate())
-	require.NoError(t, CompressionParameters{CompressionZstd}.Validate())
-	require.Contains(t, CompressionParameters{"bogus"}.Validate().Error(), "invalid compression type")
+	require.NoError(t, CompressionParameters{Algorithm: ""}.Validate())
+	require.NoError(t, CompressionParameters{Algorithm: CompressionBrotli}.Validate())
+	require.NoError(t, CompressionParameters{Algorithm: CompressionDisabled}.Validate())
+	require.NoError(t, CompressionParameters{Algorithm: CompressionGzip}.Validate())
+	require.NoError(t, CompressionParameters{Algorithm: CompressionZstd}.Validate())
+	require.Contains(t, CompressionParameters{Algorithm: "bogus"}.Validate().Error(), "invalid compression type")
+
+	require.NoError(t, CompressionParameters{
+		Algorithms: &[]CompressionAlgorithm{},
+	}.Validate())
+	require.NoError(t, CompressionParameters{
+		Algorithms: &[]CompressionAlgorithm{CompressionBrotli, CompressionGzip},
+	}.Validate())
+	require.ErrorContains(t, CompressionParameters{
+		Algorithm:  CompressionGzip,
+		Algorithms: &[]CompressionAlgorithm{CompressionBrotli},
+	}.Validate(), "only one of compression algorithm and algorithms can be set")
+	require.ErrorContains(t, CompressionParameters{
+		Algorithm:  CompressionGzip,
+		Algorithms: &[]CompressionAlgorithm{},
+	}.Validate(), "only one of compression algorithm and algorithms can be set")
+	require.ErrorContains(t, CompressionParameters{
+		Algorithms: &[]CompressionAlgorithm{CompressionGzip, CompressionGzip},
+	}.Validate(), "duplicate")
+	require.ErrorContains(t, CompressionParameters{
+		Algorithms: &[]CompressionAlgorithm{CompressionDisabled},
+	}.Validate(), "cannot include")
+}
+
+func TestParseCompressionAlgorithms(t *testing.T) {
+	conf, err := Parse(strings.NewReader(`
+compression:
+  algorithms: []
+`))
+	require.NoError(t, err)
+	require.NotNil(t, conf.Compression.Algorithms)
+	require.Empty(t, *conf.Compression.Algorithms)
+	require.Nil(t, conf.Compression.ToEnvoyCompression().EffectiveAlgorithms())
+
+	conf, err = Parse(strings.NewReader(`
+compression:
+  algorithms:
+    - brotli
+    - gzip
+`))
+	require.NoError(t, err)
+	require.Equal(t, &[]CompressionAlgorithm{CompressionBrotli, CompressionGzip}, conf.Compression.Algorithms)
+
+	conf, err = Parse(strings.NewReader(`
+compression:
+  algorithm: disabled
+`))
+	require.NoError(t, err)
+	require.Nil(t, conf.Compression.Algorithms)
+	require.Equal(t, CompressionDisabled, conf.Compression.Algorithm)
+	require.Nil(t, conf.Compression.ToEnvoyCompression().EffectiveAlgorithms())
+
+	conf, err = Parse(strings.NewReader(`
+compression: {}
+`))
+	require.NoError(t, err)
+	require.Nil(t, conf.Compression.Algorithms)
+	require.Equal(t, CompressionAlgorithm(""), conf.Compression.Algorithm)
 }
 
 func TestConfigFileValidation(t *testing.T) {
@@ -678,6 +735,15 @@ func TestListenerValidation(t *testing.T) {
 		MaxConnectionsPerListener: ptr.To(uint32(0)),
 	}
 	require.Error(t, l.Validate())
+
+	l = &ListenerParameters{
+		MaxRequestBodyBytes: ptr.To(uint64(1)),
+	}
+	require.NoError(t, l.Validate())
+	l = &ListenerParameters{
+		MaxRequestBodyBytes: ptr.To(uint64(0)),
+	}
+	require.Error(t, l.Validate())
 }
 
 func TestClusterParametersValidation(t *testing.T) {
@@ -793,4 +859,72 @@ func TestTracingConfigValidation(t *testing.T) {
 		ExtensionService: "projectcontour/otel-collector",
 	}
 	require.Error(t, trace.Validate())
+}
+
+func TestParseProxyProtocolSettings(t *testing.T) {
+	conf, err := Parse(strings.NewReader(`
+listener:
+  proxy-protocol-settings:
+    https-destination-ports: [443, 8443]
+    http-destination-ports: [80]
+`))
+	require.NoError(t, err)
+	require.NoError(t, conf.Validate())
+
+	wanted := Defaults()
+	wanted.Listener.ProxyProtocolSettings = &ProxyProtocolSettings{
+		HTTPSDestinationPorts: []uint32{443, 8443},
+		HTTPDestinationPorts:  []uint32{80},
+	}
+	assert.Equal(t, &wanted, conf)
+}
+
+func TestValidateProxyProtocolSettings(t *testing.T) {
+	tests := map[string]struct {
+		config  *ProxyProtocolSettings
+		wantErr string
+	}{
+		"absent": {
+			config: nil,
+		},
+		"https only": {
+			config: &ProxyProtocolSettings{HTTPSDestinationPorts: []uint32{443}},
+		},
+		"http only": {
+			config: &ProxyProtocolSettings{HTTPDestinationPorts: []uint32{80}},
+		},
+		"no ports": {
+			config:  &ProxyProtocolSettings{},
+			wantErr: "at least one HTTPS or HTTP destination port",
+		},
+		"port zero": {
+			config:  &ProxyProtocolSettings{HTTPSDestinationPorts: []uint32{0}},
+			wantErr: "https-destination-ports value 0",
+		},
+		"port too large": {
+			config:  &ProxyProtocolSettings{HTTPDestinationPorts: []uint32{65536}},
+			wantErr: "http-destination-ports value 65536",
+		},
+		"too many ports": {
+			config:  &ProxyProtocolSettings{HTTPSDestinationPorts: []uint32{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17}},
+			wantErr: "https-destination-ports, must have at most 16 ports",
+		},
+		"port in both lists": {
+			config:  &ProxyProtocolSettings{HTTPSDestinationPorts: []uint32{443}, HTTPDestinationPorts: []uint32{80, 443}},
+			wantErr: "port 443 is listed as both",
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			p := Defaults()
+			p.Listener.ProxyProtocolSettings = tc.config
+			err := p.Validate()
+			if tc.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, tc.wantErr)
+		})
+	}
 }

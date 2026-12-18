@@ -26,22 +26,43 @@ import (
 // prefix/exact/regex Condition.
 // In the case no regex is present then the leaf condition of the include tree
 // decides whether the merged condition will be prefix or exact.
-// In case there is a regex condition present the entire condition becomes a regex condition.
-// pathMatchConditionsValid guarantees that if a prefix is present, it will start with a
-// / character, so we can simply concatenate.
-func mergePathMatchConditions(conds []contour_v1.MatchCondition) MatchCondition {
-	mergedPath := ""
+// In case there is a regex condition present the entire condition becomes a regex condition,
+// with prefixes escaped and the regex wrapped in a non-capturing group.
+// An error is returned if the merged regex is not valid or can match paths outside the include prefix.
+func mergePathMatchConditions(conds []contour_v1.MatchCondition) (MatchCondition, error) {
 	isRegex := false
+	for _, cond := range conds {
+		if cond.Regex != "" {
+			isRegex = true
+			break
+		}
+	}
 
+	mergedPath := ""
+	includePrefix := ""
 	for _, cond := range conds {
 		switch {
 		case cond.Prefix != "":
-			mergedPath += cond.Prefix
+			if isRegex {
+				// Drop trailing "/" from prefix so the child regex's leading "/" is not doubled when wrapped in a non-capturing group.
+				// "/team-a/" + "/x" -> "/team-a(?:/x)".
+				trimmed := strings.TrimRight(cond.Prefix, "/")
+				mergedPath += regexp.QuoteMeta(trimmed)
+				includePrefix += trimmed
+			} else {
+				mergedPath += cond.Prefix
+			}
 		case cond.Exact != "":
+			// "Exact" cannot be used with "Regex" in the same chain so there is no need to escape it.
+			// Specifically, includeMatchConditionsValid() forbids Exact/Regex in parent includes.
 			mergedPath += cond.Exact
 		case cond.Regex != "":
-			mergedPath += cond.Regex
-			isRegex = true
+			if mergedPath != "" {
+				// Wrap in a non-capturing group so that "|" cannot escape the parent prefix.
+				mergedPath += "(?:" + cond.Regex + ")"
+			} else {
+				mergedPath += cond.Regex
+			}
 		}
 	}
 
@@ -57,28 +78,39 @@ func mergePathMatchConditions(conds []contour_v1.MatchCondition) MatchCondition 
 		mergedPath = `/`
 		return &PrefixMatchCondition{
 			Prefix: mergedPath,
-		}
+		}, nil
 	}
 
 	// If mergedPath is not empty then choose match type using the last rule of the delegation chain
 	lastCondition := conds[len(conds)-1]
 	switch {
 	case isRegex:
+		// Merged regex can be invalid even if each part was valid alone according to pathMatchConditionsValid().
+		if err := ValidateRegex(mergedPath); err != nil {
+			return nil, errors.New("regex invalid after merging with include prefix")
+		}
+		// Every match must continue with "/" after the include prefix, otherwise the regex leaves the prefix's
+		// path segment, e.g. "/team-a" + "/?b/.*" -> "/team-a(?:/?b/.*)" matches "/team-ab/...".
+		if includePrefix = re.ReplaceAllString(includePrefix, `/`); includePrefix != "" {
+			if literal, _ := regexp.MustCompile(mergedPath).LiteralPrefix(); !strings.HasPrefix(literal, includePrefix+"/") {
+				return nil, errors.New("regex can match paths outside the include prefix")
+			}
+		}
 		return &RegexMatchCondition{
 			Regex: mergedPath,
-		}
+		}, nil
 	case lastCondition.Prefix != "":
 		return &PrefixMatchCondition{
 			Prefix: mergedPath,
-		}
+		}, nil
 	case lastCondition.Exact != "":
 		return &ExactMatchCondition{
 			Path: mergedPath,
-		}
+		}, nil
 	default:
 		return &PrefixMatchCondition{
 			Prefix: mergedPath,
-		}
+		}, nil
 	}
 }
 
@@ -444,9 +476,36 @@ func ExternalAuthAllowedHeadersValid(allowedHeaders []contour_v1.HTTPAuthorizati
 	return nil
 }
 
+// supportedEscapes matches regexes that Envoy accepts. Envoy uses RE2 in Latin-1 mode,
+// which rejects some escapes that Go accepts.
+// https://github.com/envoyproxy/envoy/blob/v1.40.2/source/common/common/regex.cc#L18-L24
+// To keep the check simple, some rare escapes that Envoy would accept are also rejected.
+//
+// Rejected:
+//
+//	\x{41}     hex escape in braces, use \x41 instead
+//	\x{20AC}   code point above 0xFF
+//	\400       octal escape above \377
+//	\pL        Unicode class
+//	\p{Greek}  Unicode class
+//	\PL        negated Unicode class
+//
+// Accepted:
+//
+//	\x41       hex escape with two digits
+//	\101       octal escape up to \377
+//	\d \w \s   character classes
+//	\. \\ \/   escaped characters
+var supportedEscapes = regexp.MustCompile(`^(?:[^\\]|\\[^xpP4-7]|\\x[0-9A-Fa-f]{2})*$`)
+
 // ValidateRegex returns an error if the supplied
 // RE2 regex syntax is invalid.
 func ValidateRegex(regex string) error {
-	_, err := regexp.Compile(regex)
-	return err
+	if _, err := regexp.Compile(regex); err != nil {
+		return err
+	}
+	if !supportedEscapes.MatchString(regex) {
+		return errors.New(`unsupported escape sequence: \x{...}, \p, \P and octal escapes above \377 are not supported, use \xHH instead`)
+	}
+	return nil
 }

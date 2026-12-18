@@ -1645,6 +1645,21 @@ Must be within the range [100,600). If not specified, only a 200 response status
 is considered healthy.</p>
 </td>
 </tr>
+<tr>
+<td style="white-space:nowrap">
+<code>panicThreshold</code>
+<br>
+<em>
+uint32
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>The percentage of healthy hosts below which Envoy enters panic mode and
+balances traffic across all hosts, including unhealthy ones.
+Must be within the range [0,100]. If not specified or set to 0, panic mode is disabled.</p>
+</td>
+</tr>
 </tbody>
 </table>
 <h3 id="projectcontour.io/v1.HTTPInternalRedirectPolicy">HTTPInternalRedirectPolicy
@@ -4553,6 +4568,21 @@ uint32
 <p>The number of healthy health checks required before a host is marked healthy</p>
 </td>
 </tr>
+<tr>
+<td style="white-space:nowrap">
+<code>panicThreshold</code>
+<br>
+<em>
+uint32
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>The percentage of healthy hosts below which Envoy enters panic mode and
+balances traffic across all hosts, including unhealthy ones.
+Must be within the range [0,100]. If not specified or set to 0, panic mode is disabled.</p>
+</td>
+</tr>
 </tbody>
 </table>
 <h3 id="projectcontour.io/v1.TCPProxy">TCPProxy
@@ -5384,7 +5414,7 @@ AuthorizationServer
 <td>
 <em>(Optional)</em>
 <p>GlobalExternalAuthorization allows envoys external authorization filter
-to be enabled for all virtual hosts.</p>
+to be enabled for all HTTPProxy virtual hosts.</p>
 </td>
 </tr>
 <tr>
@@ -6125,7 +6155,7 @@ EnvoyTLS
 </p>
 <p>
 <p>CompressionAlgorithm defines the type of compression algorithm applied in default HTTP listener filter chain.
-Allowable values are defined as names of well known compression algorithms (plus &ldquo;disabled&rdquo;).</p>
+Allowable values are defined as names of well known compression algorithms.</p>
 </p>
 <table>
 <thead>
@@ -6304,7 +6334,7 @@ AuthorizationServer
 <td>
 <em>(Optional)</em>
 <p>GlobalExternalAuthorization allows envoys external authorization filter
-to be enabled for all virtual hosts.</p>
+to be enabled for all HTTPProxy virtual hosts.</p>
 </td>
 </tr>
 <tr>
@@ -6921,9 +6951,33 @@ CompressionAlgorithm
 </td>
 <td>
 <em>(Optional)</em>
-<p>Algorithm selects the response compression type applied in the compression HTTP filter of the default Listener filters.
+<p>Algorithm selects a single response compression type applied in the compression HTTP filter of the default Listener filters.
 Values: <code>gzip</code> (default), <code>brotli</code>, <code>zstd</code>, <code>disabled</code>.
-Setting this to <code>disabled</code> will make Envoy skip &ldquo;Accept-Encoding: gzip,deflate&rdquo; request header and always return uncompressed response.</p>
+Setting this to <code>disabled</code> will make Envoy not compress responses. Responses already compressed by the upstream are passed through unchanged.
+Mutually exclusive with Algorithms.</p>
+<p>Deprecated: use Algorithms instead. An empty Algorithms list disables compression.</p>
+</td>
+</tr>
+<tr>
+<td style="white-space:nowrap">
+<code>algorithms</code>
+<br>
+<em>
+<a href="#projectcontour.io/v1alpha1.CompressionAlgorithm">
+[]CompressionAlgorithm
+</a>
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>Algorithms selects the response compression types applied in the default HTTP Listener filter chain.
+This field is a tri-state:
+- omitted: use gzip (default)
+- empty list: disable compression
+- populated list: install one compressor filter per entry and negotiate from Accept-Encoding</p>
+<p>The first entry is preferred if the client accepts it and has no stronger preference.
+Values: <code>gzip</code>, <code>brotli</code>, <code>zstd</code>. Cannot include <code>disabled</code>; use an empty list to disable.
+Mutually exclusive with Algorithm.</p>
 </td>
 </tr>
 </tbody>
@@ -7483,6 +7537,42 @@ uint32
 <td>
 <em>(Optional)</em>
 <p>MaxConnectionsToAcceptPerSocketEvent defines the maximum number of connections Envoy will accept from the kernel per event loop iteration. If no value is provided, Envoy will accept all pending connections at once. It is recommended to set this to a low value.</p>
+</td>
+</tr>
+<tr>
+<td style="white-space:nowrap">
+<code>maxRequestBodyBytes</code>
+<br>
+<em>
+uint64
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>MaxRequestBodyBytes defines the maximum request body size in bytes for all routes.
+Requests with a larger body are rejected with 413. Minimum value is 1.
+If not specified, there is no limit.</p>
+<p>Note: Not compatible with WebSocket or gRPC client-streaming and
+bidirectional streaming calls. The limit counts the total data the client
+sends over the connection or call, so long-lived streams are closed once
+it is exceeded, even if each message is small. Clients see a connection
+reset or a failed gRPC call instead of 413.</p>
+</td>
+</tr>
+<tr>
+<td style="white-space:nowrap">
+<code>proxyProtocolSettings</code>
+<br>
+<em>
+<a href="#projectcontour.io/v1alpha1.ProxyProtocolSettings">
+ProxyProtocolSettings
+</a>
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>ProxyProtocolSettings configures how Envoy uses the PROXY protocol header.
+Requires useProxyProtocol.</p>
 </td>
 </tr>
 </tbody>
@@ -8896,6 +8986,40 @@ map[string]string
 the provisioned Envoy service.</p>
 </td>
 </tr>
+<tr>
+<td style="white-space:nowrap">
+<code>loadBalancerSourceRanges</code>
+<br>
+<em>
+[]string
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>LoadBalancerSourceRanges is an optional list of IP ranges in CIDR form
+which are allowed to access the LoadBalancer type Envoy Service.
+This maps to Service.spec.loadBalancerSourceRanges.
+This field may be ignored if the cloud-provider does not support it.
+Only applies when Type is LoadBalancerService.</p>
+</td>
+</tr>
+<tr>
+<td style="white-space:nowrap">
+<code>loadBalancerClass</code>
+<br>
+<em>
+string
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>LoadBalancerClass is the class of the load balancer implementation
+to use for the Envoy Service when Type is LoadBalancerService.
+This maps to Service.spec.loadBalancerClass.
+Once set, it cannot be changed without recreating the Service.
+Only applies when Type is LoadBalancerService.</p>
+</td>
+</tr>
 </tbody>
 </table>
 <h3 id="projectcontour.io/v1alpha1.NetworkPublishingType">NetworkPublishingType
@@ -9047,6 +9171,58 @@ bool
 <em>(Optional)</em>
 <p>ApplyToIngress determines if the Policies will apply to ingress objects</p>
 <p>Contour&rsquo;s default is false.</p>
+</td>
+</tr>
+</tbody>
+</table>
+<h3 id="projectcontour.io/v1alpha1.ProxyProtocolSettings">ProxyProtocolSettings
+</h3>
+<p>
+(<em>Appears on:</em>
+<a href="#projectcontour.io/v1alpha1.EnvoyListenerConfig">EnvoyListenerConfig</a>)
+</p>
+<p>
+<p>ProxyProtocolSettings defines settings that apply when PROXY protocol is
+enabled with useProxyProtocol.</p>
+</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="white-space:nowrap">
+<code>httpsDestinationPorts</code>
+<br>
+<em>
+[]uint32
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>HTTPSDestinationPorts lists the PROXY protocol destination ports for which
+X-Forwarded-Proto is set to &ldquo;https&rdquo;, for example 443, instead of deriving
+it from the TLS state of the accepted connection. Use it when a load
+balancer terminates TLS and forwards plaintext with PROXY protocol.
+At least one of httpsDestinationPorts and httpDestinationPorts must be set,
+and a port must not appear in both.</p>
+</td>
+</tr>
+<tr>
+<td style="white-space:nowrap">
+<code>httpDestinationPorts</code>
+<br>
+<em>
+[]uint32
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>HTTPDestinationPorts lists the PROXY protocol destination ports for which
+X-Forwarded-Proto is set to &ldquo;http&rdquo;, for example 80.</p>
 </td>
 </tr>
 </tbody>

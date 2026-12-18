@@ -40,7 +40,7 @@ endif
 IMAGE_PLATFORMS ?= linux/amd64,linux/arm64
 
 # Base build image to use.
-BUILD_BASE_IMAGE ?= golang:1.27.0@sha256:65b6f280bf050ec5af12716857e8ea8439d694dbba8f31ceeb7630670071f2bb
+BUILD_BASE_IMAGE ?= golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb
 
 # Enable build with CGO.
 BUILD_CGO_ENABLED ?= 0
@@ -54,7 +54,7 @@ BUILD_GOPROXY ?= https://proxy.golang.org
 # Checksum db to use.
 BUILD_GOSUMDB ?= sum.golang.org
 
-BUILD_GOEXPERIMENT ?= none
+BUILD_GOEXPERIMENT ?=
 
 # Sets GIT_REF to a tag if it's present, otherwise the short git sha will be used.
 GIT_REF = $(shell git describe --tags --exact-match 2>/dev/null || git rev-parse --short=8 --verify HEAD)

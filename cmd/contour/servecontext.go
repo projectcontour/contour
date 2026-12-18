@@ -339,21 +339,8 @@ func (ctx *serveContext) convertToContourConfigurationSpec() contour_v1alpha1.Co
 	}
 
 	var compression *contour_v1alpha1.EnvoyCompression
-	if ctx.Config.Compression.Algorithm != "" {
-		var algorithm contour_v1alpha1.CompressionAlgorithm
-		switch ctx.Config.Compression.Algorithm {
-		case config.CompressionBrotli:
-			algorithm = contour_v1alpha1.BrotliCompression
-		case config.CompressionDisabled:
-			algorithm = contour_v1alpha1.DisabledCompression
-		case config.CompressionGzip:
-			algorithm = contour_v1alpha1.GzipCompression
-		case config.CompressionZstd:
-			algorithm = contour_v1alpha1.ZstdCompression
-		}
-		compression = &contour_v1alpha1.EnvoyCompression{
-			Algorithm: algorithm,
-		}
+	if ctx.Config.Compression.Algorithm != "" || ctx.Config.Compression.Algorithms != nil {
+		compression = ctx.Config.Compression.ToEnvoyCompression()
 	}
 
 	var defaultHTTPVersions []contour_v1alpha1.HTTPVersionType
@@ -523,6 +510,14 @@ func (ctx *serveContext) convertToContourConfigurationSpec() contour_v1alpha1.Co
 		}
 	}
 
+	var proxyProtocolSettings *contour_v1alpha1.ProxyProtocolSettings
+	if ctx.Config.Listener.ProxyProtocolSettings != nil {
+		proxyProtocolSettings = &contour_v1alpha1.ProxyProtocolSettings{
+			HTTPSDestinationPorts: ctx.Config.Listener.ProxyProtocolSettings.HTTPSDestinationPorts,
+			HTTPDestinationPorts:  ctx.Config.Listener.ProxyProtocolSettings.HTTPDestinationPorts,
+		}
+	}
+
 	contourMetrics := contour_v1alpha1.MetricsConfig{
 		Address: ctx.metricsAddr,
 		Port:    ctx.metricsPort,
@@ -576,6 +571,8 @@ func (ctx *serveContext) convertToContourConfigurationSpec() contour_v1alpha1.Co
 				HTTP2MaxConcurrentStreams:            ctx.Config.Listener.HTTP2MaxConcurrentStreams,
 				MaxConnectionsPerListener:            ctx.Config.Listener.MaxConnectionsPerListener,
 				MaxConnectionsToAcceptPerSocketEvent: ctx.Config.Listener.MaxConnectionsToAcceptPerSocketEvent,
+				MaxRequestBodyBytes:                  ctx.Config.Listener.MaxRequestBodyBytes,
+				ProxyProtocolSettings:                proxyProtocolSettings,
 				TLS: &contour_v1alpha1.EnvoyListenerTLS{
 					EnvoyTLS: contour_v1alpha1.EnvoyTLS{
 						MinimumProtocolVersion: ctx.Config.TLS.MinimumProtocolVersion,

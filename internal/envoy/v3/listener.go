@@ -15,6 +15,7 @@ package v3
 
 import (
 	"errors"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -25,9 +26,11 @@ import (
 	envoy_compression_brotli_compressor_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/compression/brotli/compressor/v3"
 	envoy_compression_gzip_compressor_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/compression/gzip/compressor/v3"
 	envoy_compression_zstd_compressor_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/compression/zstd/compressor/v3"
+	envoy_filter_http_body_size_limit_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/body_size_limit/v3"
 	envoy_filter_http_compressor_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/compressor/v3"
 	envoy_filter_http_cors_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/cors/v3"
 	envoy_filter_http_ext_authz_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/ext_authz/v3"
+	envoy_filter_http_filter_chain_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/filter_chain/v3"
 	envoy_filter_http_grpc_stats_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/grpc_stats/v3"
 	envoy_filter_http_grpc_web_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/grpc_web/v3"
 	envoy_filter_http_jwt_authn_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/jwt_authn/v3"
@@ -130,7 +133,7 @@ func TLSInspectorWithConfig(enableJA3, enableJA4 *bool) *envoy_config_listener_v
 		inspector.EnableJa4Fingerprinting = wrapperspb.Bool(true)
 	}
 	return &envoy_config_listener_v3.ListenerFilter{
-		Name: wellknown.TlsInspector,
+		Name: wellknown.TLSInspector,
 		ConfigType: &envoy_config_listener_v3.ListenerFilter_TypedConfig{
 			TypedConfig: protobuf.MustMarshalAny(inspector),
 		},
@@ -172,17 +175,42 @@ func Listener(name, address string, port int, perConnectionBufferLimitBytes *uin
 }
 
 const (
-	CORSFilterName            string = "envoy.filters.http.cors"
-	LocalRateLimitFilterName  string = "envoy.filters.http.local_ratelimit"
-	GlobalRateLimitFilterName string = "envoy.filters.http.ratelimit"
-	RBACFilterName            string = "envoy.filters.http.rbac"
-	ExtAuthzFilterName        string = "envoy.filters.http.ext_authz"
-	JWTAuthnFilterName        string = "envoy.filters.http.jwt_authn"
-	LuaFilterName             string = "envoy.filters.http.lua"
-	CompressorFilterName      string = "envoy.filters.http.compressor"
-	GRPCWebFilterName         string = "envoy.filters.http.grpc_web"
-	GRPCStatsFilterName       string = "envoy.filters.http.grpc_stats"
+	CORSFilterName                   string = "envoy.filters.http.cors"
+	LocalRateLimitFilterName         string = "envoy.filters.http.local_ratelimit"
+	GlobalRateLimitFilterName        string = "envoy.filters.http.ratelimit"
+	RBACFilterName                   string = "envoy.filters.http.rbac"
+	ExtAuthzFilterName               string = "envoy.filters.http.ext_authz"
+	JWTAuthnFilterName               string = "envoy.filters.http.jwt_authn"
+	CompressorFilterName             string = "envoy.filters.http.compressor"
+	GRPCWebFilterName                string = "envoy.filters.http.grpc_web"
+	GRPCStatsFilterName              string = "envoy.filters.http.grpc_stats"
+	FilterChainFilterName            string = "envoy.filters.http.filter_chain"
+	LuaMisdirectedRequestsFilterName string = "envoy.filters.http.lua.misdirected_requests"
+	LuaCookieRewriteFilterName       string = "envoy.filters.http.lua.cookie_rewrite"
 )
+
+var compressorContentTypes = []string{
+	// Default content-types https://github.com/envoyproxy/envoy/blob/e74999dbdb12aa4d6b7a5d62d51731ea86bf72be/source/extensions/filters/http/compressor/compressor_filter.cc#L35-L38
+	"text/html", "text/plain", "text/css", "application/javascript", "application/x-javascript",
+	"text/javascript", "text/x-javascript", "text/ecmascript", "text/js", "text/jscript",
+	"text/x-js", "application/ecmascript", "application/x-json", "application/xml",
+	"application/json", "image/svg+xml", "text/xml", "application/xhtml+xml",
+	// Additional content-types for grpc-web https://github.com/grpc/grpc/blob/master/doc/PROTOCOL-WEB.md#protocol-differences-vs-grpc-over-http2
+	"application/grpc-web", "application/grpc-web+proto", "application/grpc-web+json", "application/grpc-web+thrift",
+	"application/grpc-web-text", "application/grpc-web-text+proto", "application/grpc-web-text+thrift",
+}
+
+// compressorContentTypeMatchers matches each of compressorContentTypes exactly, ignoring case.
+var compressorContentTypeMatchers = func() []*envoy_matcher_v3.StringMatcher {
+	matchers := make([]*envoy_matcher_v3.StringMatcher, 0, len(compressorContentTypes))
+	for _, contentType := range compressorContentTypes {
+		matchers = append(matchers, &envoy_matcher_v3.StringMatcher{
+			MatchPattern: &envoy_matcher_v3.StringMatcher_Exact{Exact: contentType},
+			IgnoreCase:   true,
+		})
+	}
+	return matchers
+}()
 
 type httpConnectionManagerBuilder struct {
 	routeConfigName               string
@@ -208,6 +236,7 @@ type httpConnectionManagerBuilder struct {
 	http2MaxConcurrentStreams     *uint32
 	enableWebsockets              bool
 	compression                   *contour_v1alpha1.EnvoyCompression
+	forwardProtoConfig            *contour_v1alpha1.ProxyProtocolSettings
 }
 
 func (b *httpConnectionManagerBuilder) EnableWebsockets(enable bool) *httpConnectionManagerBuilder {
@@ -330,6 +359,27 @@ func (b *httpConnectionManagerBuilder) StripTrailingHostDot(strip bool) *httpCon
 	return b
 }
 
+// ForwardProtoConfig sets how the connection manager derives X-Forwarded-Proto
+// from the PROXY protocol settings. nil keeps Envoy's default, which is the TLS
+// state of the accepted connection.
+func (b *httpConnectionManagerBuilder) ForwardProtoConfig(config *contour_v1alpha1.ProxyProtocolSettings) *httpConnectionManagerBuilder {
+	b.forwardProtoConfig = config
+	return b
+}
+
+// forwardProtoConfig converts the destination ports of the PROXY protocol
+// settings into the HTTP connection manager's forward proto configuration.
+func forwardProtoConfig(config *contour_v1alpha1.ProxyProtocolSettings) *envoy_filter_network_http_connection_manager_v3.ForwardProtoConfig {
+	if config == nil {
+		return nil
+	}
+
+	return &envoy_filter_network_http_connection_manager_v3.ForwardProtoConfig{
+		HttpsDestinationPorts: config.HTTPSDestinationPorts,
+		HttpDestinationPorts:  config.HTTPDestinationPorts,
+	}
+}
+
 // MaxRequestsPerConnection sets max requests per connection for the downstream.
 func (b *httpConnectionManagerBuilder) MaxRequestsPerConnection(maxRequestsPerConnection *uint32) *httpConnectionManagerBuilder {
 	b.maxRequestsPerConnection = maxRequestsPerConnection
@@ -341,58 +391,56 @@ func (b *httpConnectionManagerBuilder) HTTP2MaxConcurrentStreams(http2MaxConcurr
 	return b
 }
 
+func compressorLibrary(algorithm contour_v1alpha1.CompressionAlgorithm) (string, proto.Message) {
+	switch algorithm {
+	case contour_v1alpha1.BrotliCompression:
+		return "brotli", &envoy_compression_brotli_compressor_v3.Brotli{}
+	case contour_v1alpha1.ZstdCompression:
+		return "zstd", &envoy_compression_zstd_compressor_v3.Zstd{}
+	default:
+		return "gzip", &envoy_compression_gzip_compressor_v3.Gzip{}
+	}
+}
+
+func compressorFilter(algorithm contour_v1alpha1.CompressionAlgorithm, chooseFirst, uniqueName bool) *envoy_filter_network_http_connection_manager_v3.HttpFilter {
+	libraryName, library := compressorLibrary(algorithm)
+	name := CompressorFilterName
+	if uniqueName {
+		name = CompressorFilterName + "." + libraryName
+	}
+	return &envoy_filter_network_http_connection_manager_v3.HttpFilter{
+		Name: name,
+		ConfigType: &envoy_filter_network_http_connection_manager_v3.HttpFilter_TypedConfig{
+			TypedConfig: protobuf.MustMarshalAny(&envoy_filter_http_compressor_v3.Compressor{
+				CompressorLibrary: &envoy_config_core_v3.TypedExtensionConfig{
+					Name:        libraryName,
+					TypedConfig: protobuf.MustMarshalAny(library),
+				},
+				ChooseFirst: chooseFirst,
+				ResponseDirectionConfig: &envoy_filter_http_compressor_v3.Compressor_ResponseDirectionConfig{
+					CommonConfig: &envoy_filter_http_compressor_v3.Compressor_CommonDirectionConfig{
+						ContentTypeMatcher: compressorContentTypeMatchers,
+					},
+					// Accept-Encoding is deliberately passed to the upstream so it can still compress
+					// responses itself, e.g. content types not listed above or pre-compressed files.
+				},
+			}),
+		},
+	}
+}
+
 func (b *httpConnectionManagerBuilder) DefaultFilters() *httpConnectionManagerBuilder {
 	// Add a default set of ordered http filters.
 	// The names are not required to match anything and are
 	// identified by the TypeURL of each filter.
-	var compressor proto.Message = &envoy_compression_gzip_compressor_v3.Gzip{}
-	compressorName := string(contour_v1alpha1.GzipCompression)
-	if b.compression != nil {
-		switch b.compression.Algorithm {
-		case contour_v1alpha1.BrotliCompression:
-			compressorName = "brotli"
-			compressor = &envoy_compression_brotli_compressor_v3.Brotli{}
-		case contour_v1alpha1.DisabledCompression:
-			compressor = nil
-		case contour_v1alpha1.ZstdCompression:
-			compressorName = "zstd"
-			compressor = &envoy_compression_zstd_compressor_v3.Zstd{}
-		default:
-			compressorName = "gzip"
-			compressor = &envoy_compression_gzip_compressor_v3.Gzip{}
-		}
-	}
-
-	if compressor != nil {
-		// If compression is enabled add compressor filter
-		b.filters = append(b.filters,
-			&envoy_filter_network_http_connection_manager_v3.HttpFilter{
-				Name: CompressorFilterName,
-				ConfigType: &envoy_filter_network_http_connection_manager_v3.HttpFilter_TypedConfig{
-					TypedConfig: protobuf.MustMarshalAny(&envoy_filter_http_compressor_v3.Compressor{
-						CompressorLibrary: &envoy_config_core_v3.TypedExtensionConfig{
-							Name: compressorName,
-							TypedConfig: protobuf.MustMarshalAny(
-								compressor,
-							),
-						},
-						ResponseDirectionConfig: &envoy_filter_http_compressor_v3.Compressor_ResponseDirectionConfig{
-							CommonConfig: &envoy_filter_http_compressor_v3.Compressor_CommonDirectionConfig{
-								ContentType: []string{
-									// Default content-types https://github.com/envoyproxy/envoy/blob/e74999dbdb12aa4d6b7a5d62d51731ea86bf72be/source/extensions/filters/http/compressor/compressor_filter.cc#L35-L38
-									"text/html", "text/plain", "text/css", "application/javascript", "application/x-javascript",
-									"text/javascript", "text/x-javascript", "text/ecmascript", "text/js", "text/jscript",
-									"text/x-js", "application/ecmascript", "application/x-json", "application/xml",
-									"application/json", "image/svg+xml", "text/xml", "application/xhtml+xml",
-									// Additional content-types for grpc-web https://github.com/grpc/grpc/blob/master/doc/PROTOCOL-WEB.md#protocol-differences-vs-grpc-over-http2
-									"application/grpc-web", "application/grpc-web+proto", "application/grpc-web+json", "application/grpc-web+thrift",
-									"application/grpc-web-text", "application/grpc-web-text+proto", "application/grpc-web-text+thrift",
-								},
-							},
-						},
-					}),
-				},
-			})
+	algorithms := b.compression.EffectiveAlgorithms()
+	multi := len(algorithms) > 1
+	for i, algorithm := range algorithms {
+		b.filters = append(b.filters, compressorFilter(
+			algorithm,
+			multi && i == 0,
+			multi,
+		))
 	}
 	b.filters = append(b.filters,
 		&envoy_filter_network_http_connection_manager_v3.HttpFilter{
@@ -431,7 +479,7 @@ func (b *httpConnectionManagerBuilder) DefaultFilters() *httpConnectionManagerBu
 			},
 		},
 		&envoy_filter_network_http_connection_manager_v3.HttpFilter{
-			Name: LuaFilterName,
+			Name: LuaCookieRewriteFilterName,
 			ConfigType: &envoy_filter_network_http_connection_manager_v3.HttpFilter_TypedConfig{
 				TypedConfig: protobuf.MustMarshalAny(&envoy_filter_http_lua_v3.Lua{
 					SourceCodes: map[string]*envoy_config_core_v3.DataSource{
@@ -459,6 +507,34 @@ func (b *httpConnectionManagerBuilder) DefaultFilters() *httpConnectionManagerBu
 	)
 
 	return b
+}
+
+// AddBodySizeLimitFilter adds a body size limit filter,  with the given limit.
+// If the limit is nil, no filter is added.
+func (b *httpConnectionManagerBuilder) AddBodySizeLimitFilter(maxRequestBodyBytes *uint64) *httpConnectionManagerBuilder {
+	if maxRequestBodyBytes == nil {
+		return b
+	}
+
+	filter := &envoy_filter_network_http_connection_manager_v3.HttpFilter{
+		Name: FilterChainFilterName,
+		ConfigType: &envoy_filter_network_http_connection_manager_v3.HttpFilter_TypedConfig{
+			TypedConfig: protobuf.MustMarshalAny(&envoy_filter_http_filter_chain_v3.FilterChainConfig{
+				DefaultFilterChain: &envoy_filter_http_filter_chain_v3.FilterChain{
+					Filters: []*envoy_config_core_v3.TypedExtensionConfig{
+						{
+							Name: "body_size_limit",
+							TypedConfig: protobuf.MustMarshalAny(&envoy_filter_http_body_size_limit_v3.BodySizeLimit{
+								MaxRequestBytes: wrapperspb.UInt64(*maxRequestBodyBytes),
+							}),
+						},
+					},
+				},
+			}),
+		},
+	}
+
+	return b.AddFilter(filter)
 }
 
 // AddFilter appends f to the list of filters for this HTTPConnectionManager. f
@@ -531,6 +607,16 @@ func (b *httpConnectionManagerBuilder) Validate() error {
 		return errors.New("last filter is not a Router filter")
 	}
 
+	// Filter names must be unique. A route can change the settings of a filter by its name.
+	// If two filters had the same name, a change meant for one would also apply to the other.
+	names := make(map[string]struct{}, len(b.filters))
+	for _, f := range b.filters {
+		if _, ok := names[f.GetName()]; ok {
+			return fmt.Errorf("duplicate HTTP filter name %q", f.GetName())
+		}
+		names[f.GetName()] = struct{}{}
+	}
+
 	return nil
 }
 
@@ -569,6 +655,7 @@ func (b *httpConnectionManagerBuilder) Get() *envoy_config_listener_v3.Filter {
 		UseRemoteAddress:     wrapperspb.Bool(true),
 		XffNumTrustedHops:    b.numTrustedHops,
 		StripTrailingHostDot: b.stripTrailingHostDot,
+		ForwardProtoConfig:   forwardProtoConfig(b.forwardProtoConfig),
 
 		NormalizePath: wrapperspb.Bool(true),
 
@@ -817,14 +904,14 @@ function envoy_on_request(request_handle)
 	if host ~= target then
 		request_handle:respond(
 			{[":status"] = "421"},
-			string.format("misdirected request to %%q", host)
+			string.format("misdirected request to %q", host)
 		)
 	end
 end
 	`
 
 	return &envoy_filter_network_http_connection_manager_v3.HttpFilter{
-		Name: LuaFilterName,
+		Name: LuaMisdirectedRequestsFilterName,
 		ConfigType: &envoy_filter_network_http_connection_manager_v3.HttpFilter_TypedConfig{
 			TypedConfig: protobuf.MustMarshalAny(&envoy_filter_http_lua_v3.Lua{
 				DefaultSourceCode: &envoy_config_core_v3.DataSource{

@@ -2836,6 +2836,44 @@ func TestDAGInsertGatewayAPI(t *testing.T) {
 				},
 			),
 		},
+		"Route rule with request header modifier values containing newlines": {
+			gatewayclass: validClass,
+			gateway:      gatewayHTTPAllNamespaces,
+			objs: []any{
+				kuardService,
+				makeHTTPRoute("basic", "projectcontour", "test.projectcontour.io", gatewayapi_v1.HTTPRouteRule{
+					Matches:     gatewayapi.HTTPRouteMatch(gatewayapi_v1.PathMatchPathPrefix, "/"),
+					BackendRefs: gatewayapi.HTTPBackendRef("kuard", 8080, 1),
+					Filters: []gatewayapi_v1.HTTPRouteFilter{{
+						Type: gatewayapi_v1.HTTPRouteFilterRequestHeaderModifier,
+						RequestHeaderModifier: &gatewayapi_v1.HTTPHeaderFilter{
+							Set: []gatewayapi_v1.HTTPHeader{
+								{Name: gatewayapi_v1.HTTPHeaderName("custom-header-set"), Value: "foo-bar"},
+								{Name: gatewayapi_v1.HTTPHeaderName("Host"), Value: "bar.com\n"},
+							},
+							Add: []gatewayapi_v1.HTTPHeader{
+								{Name: gatewayapi_v1.HTTPHeaderName("custom-header-add"), Value: "foo-bar\n"},
+							},
+						},
+					}},
+				}),
+			},
+			want: listeners(
+				&Listener{
+					Name: "http-80",
+					VirtualHosts: virtualhosts(virtualhost("test.projectcontour.io",
+						&Route{
+							PathMatchCondition: prefixString("/"),
+							Clusters:           clustersWeight(service(kuardService)),
+							RequestHeadersPolicy: &HeadersPolicy{
+								Set: map[string]string{"Custom-Header-Set": "foo-bar"},
+								Add: map[string]string{}, // Invalid header values should not be set.
+							},
+						},
+					)),
+				},
+			),
+		},
 		"HTTP backend with invalid request header modifier": {
 			gatewayclass: validClass,
 			gateway:      gatewayHTTPAllNamespaces,
@@ -5827,6 +5865,43 @@ func TestDAGInsert(t *testing.T) {
 		},
 	}
 
+	// i2bV1 has a resource default backend and a resource backend
+	// alongside a service backend.
+	i2bV1 := &networking_v1.Ingress{
+		ObjectMeta: meta_v1.ObjectMeta{
+			Name:      "kuard",
+			Namespace: "default",
+		},
+		Spec: networking_v1.IngressSpec{
+			DefaultBackend: &networking_v1.IngressBackend{
+				Resource: &core_v1.TypedLocalObjectReference{
+					APIGroup: ptr.To("k8s.example.com"),
+					Kind:     "StorageBucket",
+					Name:     "default-bucket",
+				},
+			},
+			Rules: []networking_v1.IngressRule{{
+				IngressRuleValue: networking_v1.IngressRuleValue{
+					HTTP: &networking_v1.HTTPIngressRuleValue{
+						Paths: []networking_v1.HTTPIngressPath{{
+							Path: "/static",
+							Backend: networking_v1.IngressBackend{
+								Resource: &core_v1.TypedLocalObjectReference{
+									APIGroup: ptr.To("k8s.example.com"),
+									Kind:     "StorageBucket",
+									Name:     "static-bucket",
+								},
+							},
+						}, {
+							Path:    "/",
+							Backend: *backendv1("kuard", intstr.FromInt(8080)),
+						}},
+					},
+				},
+			}},
+		},
+	}
+
 	// i3V1 is similar to i2V1 but includes a hostname on the ingress rule
 	i3V1 := &networking_v1.Ingress{
 		ObjectMeta: meta_v1.ObjectMeta{
@@ -6085,6 +6160,28 @@ func TestDAGInsert(t *testing.T) {
 		},
 	}
 
+	// i10bV1 has a minimum TLS version greater than its maximum TLS version.
+	i10bV1 := &networking_v1.Ingress{
+		ObjectMeta: meta_v1.ObjectMeta{
+			Name:      "invalid-tls-versions",
+			Namespace: "default",
+			Annotations: map[string]string{
+				"projectcontour.io/tls-minimum-protocol-version": "1.3",
+				"projectcontour.io/tls-maximum-protocol-version": "1.2",
+			},
+		},
+		Spec: networking_v1.IngressSpec{
+			TLS: []networking_v1.IngressTLS{{
+				Hosts:      []string{"c.example.com"},
+				SecretName: sec1.Name,
+			}},
+			Rules: []networking_v1.IngressRule{{
+				Host:             "c.example.com",
+				IngressRuleValue: ingressrulev1value(backendv1("kuard", intstr.FromInt(8080))),
+			}},
+		},
+	}
+
 	// i11V1 has a websocket route
 	i11V1 := &networking_v1.Ingress{
 		ObjectMeta: meta_v1.ObjectMeta{
@@ -6245,6 +6342,28 @@ func TestDAGInsert(t *testing.T) {
 		},
 	}
 
+	i12gV1 := &networking_v1.Ingress{
+		ObjectMeta: meta_v1.ObjectMeta{
+			Name:      "timeout",
+			Namespace: "default",
+			Annotations: map[string]string{
+				"projectcontour.io/response-timeout": "-1m",
+			},
+		},
+		Spec: networking_v1.IngressSpec{
+			Rules: []networking_v1.IngressRule{{
+				IngressRuleValue: networking_v1.IngressRuleValue{
+					HTTP: &networking_v1.HTTPIngressRuleValue{
+						Paths: []networking_v1.HTTPIngressPath{{
+							Path:    "/",
+							Backend: *backendv1("kuard", intstr.FromString("http")),
+						}},
+					},
+				},
+			}},
+		},
+	}
+
 	// i13_v1 a and b are a pair of ingressesv1 for the same vhost
 	// they represent a tricky way over 'overlaying' routes from one
 	// ingress onto another
@@ -6360,6 +6479,33 @@ func TestDAGInsert(t *testing.T) {
 							Path:    "^\\/(?!\\/)(.*?)",
 							Backend: *backendv1("kuard", intstr.FromString("http")),
 						}},
+					},
+				},
+			}},
+		},
+	}
+
+	i15InvalidPrefixV1 := &networking_v1.Ingress{
+		ObjectMeta: meta_v1.ObjectMeta{
+			Name:      "prefix",
+			Namespace: "default",
+		},
+		Spec: networking_v1.IngressSpec{
+			Rules: []networking_v1.IngressRule{{
+				IngressRuleValue: networking_v1.IngressRuleValue{
+					HTTP: &networking_v1.HTTPIngressRuleValue{
+						Paths: []networking_v1.HTTPIngressPath{
+							{
+								PathType: (*networking_v1.PathType)(ptr.To("Prefix")),
+								Path:     "/foo?bar",
+								Backend:  *backendv1("kuard", intstr.FromString("http")),
+							},
+							{
+								PathType: (*networking_v1.PathType)(ptr.To("Prefix")),
+								Path:     "/foo#bar",
+								Backend:  *backendv1("kuard", intstr.FromString("http")),
+							},
+						},
 					},
 				},
 			}},
@@ -9511,6 +9657,21 @@ func TestDAGInsert(t *testing.T) {
 			},
 			want: listeners(),
 		},
+		"ingressv1: insert ingress w/ resource backends": {
+			objs: []any{
+				i2bV1,
+				s1,
+			},
+			want: listeners(
+				&Listener{
+					Name: HTTP_LISTENER_NAME,
+					Port: 8080,
+					VirtualHosts: virtualhosts(
+						virtualhost("*", prefixroute("/", service(s1))),
+					),
+				},
+			),
+		},
 		"ingressv1: insert ingress w/ host name and single backend w/o matching service": {
 			objs: []any{
 				i3V1,
@@ -10142,6 +10303,40 @@ func TestDAGInsert(t *testing.T) {
 				},
 			),
 		},
+		"ingressv1: insert ingress w/ tls min proto greater than max proto alongside a valid ingress": {
+			objs: []any{
+				i10bV1,
+				i10aV1,
+				sec1,
+				s1,
+			},
+			want: listeners(
+				&Listener{
+					Name: HTTP_LISTENER_NAME,
+					Port: 8080,
+					VirtualHosts: virtualhosts(
+						virtualhost("b.example.com", prefixroute("/", service(s1))),
+						virtualhost("c.example.com", prefixroute("/", service(s1))),
+					),
+				}, &Listener{
+					Name: HTTPS_LISTENER_NAME,
+					Port: 8443,
+					SecureVirtualHosts: securevirtualhosts(
+						&SecureVirtualHost{
+							VirtualHost: VirtualHost{
+								Name: "b.example.com",
+								Routes: routes(
+									prefixroute("/", service(s1)),
+								),
+							},
+							MinTLSVersion: "1.3",
+							MaxTLSVersion: "1.3",
+							Secret:        secret(sec1),
+						},
+					),
+				},
+			),
+		},
 
 		"ingressv1: insert ingress w/ websocket route annotation": {
 			objs: []any{
@@ -10182,6 +10377,24 @@ func TestDAGInsert(t *testing.T) {
 		"ingressv1: insert ingress w/ invalid timeout annotation": {
 			objs: []any{
 				i12dV1,
+				s1,
+			},
+			want: listeners(
+				&Listener{
+					Name: HTTP_LISTENER_NAME,
+					Port: 8080,
+					VirtualHosts: virtualhosts(
+						virtualhost("*", &Route{
+							PathMatchCondition: prefixString("/"),
+							Clusters:           clustermap(s1),
+						}),
+					),
+				},
+			),
+		},
+		"ingressv1: insert ingress w/ negative timeout annotation": {
+			objs: []any{
+				i12gV1,
 				s1,
 			},
 			want: listeners(
@@ -10446,6 +10659,13 @@ func TestDAGInsert(t *testing.T) {
 		"ingressv1: insert ingress with invalid regex route": {
 			objs: []any{
 				i15InvalidRegexV1,
+				s1,
+			},
+			want: listeners(),
+		},
+		"ingressv1: insert ingress with invalid prefix route": {
+			objs: []any{
+				i15InvalidPrefixV1,
 				s1,
 			},
 			want: listeners(),
@@ -10973,6 +11193,101 @@ func TestDAGInsert(t *testing.T) {
 								},
 							}),
 						),
+					),
+				},
+			),
+		},
+		"insert httpproxy w/ healthcheck w/ panic threshold": {
+			objs: []any{
+				&contour_v1.HTTPProxy{
+					ObjectMeta: meta_v1.ObjectMeta{
+						Name:      "example-com",
+						Namespace: "default",
+					},
+					Spec: contour_v1.HTTPProxySpec{
+						VirtualHost: &contour_v1.VirtualHost{
+							Fqdn: "example.com",
+						},
+						Routes: []contour_v1.Route{{
+							Conditions: []contour_v1.MatchCondition{{
+								Prefix: "/",
+							}},
+							HealthCheckPolicy: &contour_v1.HTTPHealthCheckPolicy{
+								Path:           "/healthz",
+								PanicThreshold: 50,
+							},
+							Services: []contour_v1.Service{{
+								Name: "kuard",
+								Port: 8080,
+							}},
+						}},
+					},
+				},
+				s1,
+			},
+			want: listeners(
+				&Listener{
+					Name: HTTP_LISTENER_NAME,
+					Port: 8080,
+					VirtualHosts: virtualhosts(
+						virtualhost("example.com",
+							routeCluster("/", &Cluster{
+								Upstream: service(s1),
+								HTTPHealthCheckPolicy: &HTTPHealthCheckPolicy{
+									Path:           "/healthz",
+									PanicThreshold: 50,
+								},
+							}),
+						),
+					),
+				},
+			),
+		},
+		"insert httpproxy w/ tcpproxy w/ healthcheck w/ panic threshold": {
+			objs: []any{
+				&contour_v1.HTTPProxy{
+					ObjectMeta: meta_v1.ObjectMeta{
+						Name:      "kuard-tcp",
+						Namespace: s1.Namespace,
+					},
+					Spec: contour_v1.HTTPProxySpec{
+						VirtualHost: &contour_v1.VirtualHost{
+							Fqdn: "kuard.example.com",
+							TLS: &contour_v1.TLS{
+								Passthrough: true,
+							},
+						},
+						TCPProxy: &contour_v1.TCPProxy{
+							HealthCheckPolicy: &contour_v1.TCPHealthCheckPolicy{
+								PanicThreshold: 50,
+							},
+							Services: []contour_v1.Service{{
+								Name: s1.Name,
+								Port: 8080,
+							}},
+						},
+					},
+				},
+				s1,
+			},
+			want: listeners(
+				&Listener{
+					Name: HTTPS_LISTENER_NAME,
+					Port: 8443,
+					SecureVirtualHosts: securevirtualhosts(
+						&SecureVirtualHost{
+							VirtualHost: VirtualHost{
+								Name: "kuard.example.com",
+							},
+							TCPProxy: &TCPProxy{
+								Clusters: []*Cluster{{
+									Upstream: service(s1),
+									TCPHealthCheckPolicy: &TCPHealthCheckPolicy{
+										PanicThreshold: 50,
+									},
+								}},
+							},
+						},
 					),
 				},
 			),
@@ -13961,7 +14276,7 @@ func TestDAGInsert(t *testing.T) {
 					Port: 8080,
 					VirtualHosts: virtualhosts(
 						virtualhost("example.valid.regexpath.com",
-							routeClusterRegex("/foo/regex/.*",
+							routeClusterRegex("/foo(?:/regex/.*)",
 								&Cluster{
 									Upstream: service(s1),
 								},
@@ -13970,6 +14285,108 @@ func TestDAGInsert(t *testing.T) {
 								&Cluster{
 									Upstream: service(s2),
 								},
+							),
+						),
+					),
+				},
+			),
+		},
+		"httpproxy include with prefix, child regex with alternation is wrapped in non-capturing group": {
+			objs: []any{
+				&contour_v1.HTTPProxy{
+					ObjectMeta: meta_v1.ObjectMeta{
+						Name:      "root",
+						Namespace: s1.Namespace,
+					},
+					Spec: contour_v1.HTTPProxySpec{
+						VirtualHost: &contour_v1.VirtualHost{Fqdn: "example.com"},
+						Includes: []contour_v1.Include{{
+							Name:      "child",
+							Namespace: s1.Namespace,
+							Conditions: []contour_v1.MatchCondition{{
+								Prefix: "/team-a",
+							}},
+						}},
+					},
+				},
+				&contour_v1.HTTPProxy{
+					ObjectMeta: meta_v1.ObjectMeta{
+						Name:      "child",
+						Namespace: s1.Namespace,
+					},
+					Spec: contour_v1.HTTPProxySpec{
+						Routes: []contour_v1.Route{{
+							Conditions: []contour_v1.MatchCondition{{
+								Regex: "/x|/admin/.*",
+							}},
+							Services: []contour_v1.Service{{
+								Name: s1.Name,
+								Port: 8080,
+							}},
+						}},
+					},
+				},
+				s1,
+			},
+			want: listeners(
+				&Listener{
+					Name: HTTP_LISTENER_NAME,
+					Port: 8080,
+					VirtualHosts: virtualhosts(
+						virtualhost("example.com",
+							routeClusterRegex("/team-a(?:/x|/admin/.*)",
+								&Cluster{Upstream: service(s1)},
+							),
+						),
+					),
+				},
+			),
+		},
+		"httpproxy include with prefix containing metacharacters, prefix is escaped in merged regex": {
+			objs: []any{
+				&contour_v1.HTTPProxy{
+					ObjectMeta: meta_v1.ObjectMeta{
+						Name:      "root",
+						Namespace: s1.Namespace,
+					},
+					Spec: contour_v1.HTTPProxySpec{
+						VirtualHost: &contour_v1.VirtualHost{Fqdn: "example.com"},
+						Includes: []contour_v1.Include{{
+							Name:      "child",
+							Namespace: s1.Namespace,
+							Conditions: []contour_v1.MatchCondition{{
+								Prefix: "/v1.0",
+							}},
+						}},
+					},
+				},
+				&contour_v1.HTTPProxy{
+					ObjectMeta: meta_v1.ObjectMeta{
+						Name:      "child",
+						Namespace: s1.Namespace,
+					},
+					Spec: contour_v1.HTTPProxySpec{
+						Routes: []contour_v1.Route{{
+							Conditions: []contour_v1.MatchCondition{{
+								Regex: "/.*",
+							}},
+							Services: []contour_v1.Service{{
+								Name: s1.Name,
+								Port: 8080,
+							}},
+						}},
+					},
+				},
+				s1,
+			},
+			want: listeners(
+				&Listener{
+					Name: HTTP_LISTENER_NAME,
+					Port: 8080,
+					VirtualHosts: virtualhosts(
+						virtualhost("example.com",
+							routeClusterRegex(`/v1\.0(?:/.*)`,
+								&Cluster{Upstream: service(s1)},
 							),
 						),
 					),
@@ -15543,6 +15960,191 @@ func TestHTTPProxyConficts(t *testing.T) {
 				WithError(contour_v1.ConditionTypeServiceError, "ServiceUnresolvedReference", `Spec.Routes unresolved service reference: service "default/missing-service" not found`),
 			{Name: "valid-child-proxy", Namespace: "default"}: fixture.NewValidCondition().Valid(),
 			{Name: "root-proxy", Namespace: "default"}:        fixture.NewValidCondition().Valid(),
+		},
+	})
+
+	run(t, "child proxy with regex that produces invalid merged regex reports route error", testcase{
+		objs: []any{
+			&contour_v1.HTTPProxy{
+				ObjectMeta: meta_v1.ObjectMeta{
+					Name:      "root-proxy",
+					Namespace: "default",
+				},
+				Spec: contour_v1.HTTPProxySpec{
+					VirtualHost: &contour_v1.VirtualHost{
+						Fqdn: "example.com",
+					},
+					Includes: []contour_v1.Include{{
+						Name:       "child-proxy",
+						Namespace:  "default",
+						Conditions: []contour_v1.MatchCondition{{Prefix: "/team-a"}},
+					}},
+				},
+			},
+			&contour_v1.HTTPProxy{
+				ObjectMeta: meta_v1.ObjectMeta{
+					Name:      "child-proxy",
+					Namespace: "default",
+				},
+				Spec: contour_v1.HTTPProxySpec{
+					Routes: []contour_v1.Route{{
+						Conditions: []contour_v1.MatchCondition{{
+							Regex: `/\Qfoo`,
+						}},
+						Services: []contour_v1.Service{{
+							Name: "existing-service-1",
+							Port: 8080,
+						}},
+					}},
+				},
+			},
+			existingService1,
+		},
+		wantListeners: listeners(),
+		wantStatus: map[types.NamespacedName]contour_v1.DetailedCondition{
+			{Name: "child-proxy", Namespace: "default"}: fixture.NewValidCondition().
+				WithError(contour_v1.ConditionTypeRouteError, "PathMatchConditionsNotValid",
+					"route: regex invalid after merging with include prefix"),
+			{Name: "root-proxy", Namespace: "default"}: fixture.NewValidCondition().Valid(),
+		},
+	})
+
+	run(t, "child proxy with regex that matches outside its include prefix reports route error, root route is kept", testcase{
+		objs: []any{
+			&contour_v1.HTTPProxy{
+				ObjectMeta: meta_v1.ObjectMeta{
+					Name:      "root-proxy",
+					Namespace: "default",
+				},
+				Spec: contour_v1.HTTPProxySpec{
+					VirtualHost: &contour_v1.VirtualHost{
+						Fqdn: "example.com",
+					},
+					Includes: []contour_v1.Include{{
+						Name:       "child-proxy",
+						Namespace:  "default",
+						Conditions: []contour_v1.MatchCondition{{Prefix: "/a"}},
+					}},
+					Routes: []contour_v1.Route{{
+						Conditions: []contour_v1.MatchCondition{{Prefix: "/admin"}},
+						Services: []contour_v1.Service{{
+							Name: "existing-service-2",
+							Port: 8080,
+						}},
+					}},
+				},
+			},
+			&contour_v1.HTTPProxy{
+				ObjectMeta: meta_v1.ObjectMeta{
+					Name:      "child-proxy",
+					Namespace: "default",
+				},
+				Spec: contour_v1.HTTPProxySpec{
+					Routes: []contour_v1.Route{{
+						Conditions: []contour_v1.MatchCondition{{
+							// "/a(?:/x|dmin.*)" would match the root's "/admin".
+							Regex: "/x|dmin.*",
+						}},
+						Services: []contour_v1.Service{{
+							Name: "existing-service-1",
+							Port: 8080,
+						}},
+					}},
+				},
+			},
+			existingService1,
+			existingService2,
+		},
+		wantListeners: listeners(
+			&Listener{
+				Name: HTTP_LISTENER_NAME,
+				Port: 8080,
+				VirtualHosts: virtualhosts(
+					virtualhost("example.com", prefixroute("/admin", service(existingService2))),
+				),
+			},
+		),
+		wantStatus: map[types.NamespacedName]contour_v1.DetailedCondition{
+			{Name: "child-proxy", Namespace: "default"}: fixture.NewValidCondition().
+				WithError(contour_v1.ConditionTypeRouteError, "PathMatchConditionsNotValid",
+					"route: regex can match paths outside the include prefix"),
+			{Name: "root-proxy", Namespace: "default"}: fixture.NewValidCondition().Valid(),
+		},
+	})
+
+	run(t, "child proxy with regex that matches a sibling include prefix reports route error, sibling route is kept", testcase{
+		objs: []any{
+			&contour_v1.HTTPProxy{
+				ObjectMeta: meta_v1.ObjectMeta{
+					Name:      "root-proxy",
+					Namespace: "default",
+				},
+				Spec: contour_v1.HTTPProxySpec{
+					VirtualHost: &contour_v1.VirtualHost{
+						Fqdn: "example.com",
+					},
+					Includes: []contour_v1.Include{{
+						Name:       "child-proxy-a",
+						Namespace:  "default",
+						Conditions: []contour_v1.MatchCondition{{Prefix: "/team-a/"}},
+					}, {
+						Name:       "child-proxy-b",
+						Namespace:  "default",
+						Conditions: []contour_v1.MatchCondition{{Prefix: "/team-ab/"}},
+					}},
+				},
+			},
+			&contour_v1.HTTPProxy{
+				ObjectMeta: meta_v1.ObjectMeta{
+					Name:      "child-proxy-a",
+					Namespace: "default",
+				},
+				Spec: contour_v1.HTTPProxySpec{
+					Routes: []contour_v1.Route{{
+						Conditions: []contour_v1.MatchCondition{{
+							// "/team-a(?:/?b/.*)" would match "/team-ab/...".
+							Regex: "/?b/.*",
+						}},
+						Services: []contour_v1.Service{{
+							Name: "existing-service-1",
+							Port: 8080,
+						}},
+					}},
+				},
+			},
+			&contour_v1.HTTPProxy{
+				ObjectMeta: meta_v1.ObjectMeta{
+					Name:      "child-proxy-b",
+					Namespace: "default",
+				},
+				Spec: contour_v1.HTTPProxySpec{
+					Routes: []contour_v1.Route{{
+						Conditions: []contour_v1.MatchCondition{{Prefix: "/"}},
+						Services: []contour_v1.Service{{
+							Name: "existing-service-2",
+							Port: 8080,
+						}},
+					}},
+				},
+			},
+			existingService1,
+			existingService2,
+		},
+		wantListeners: listeners(
+			&Listener{
+				Name: HTTP_LISTENER_NAME,
+				Port: 8080,
+				VirtualHosts: virtualhosts(
+					virtualhost("example.com", prefixroute("/team-ab/", service(existingService2))),
+				),
+			},
+		),
+		wantStatus: map[types.NamespacedName]contour_v1.DetailedCondition{
+			{Name: "child-proxy-a", Namespace: "default"}: fixture.NewValidCondition().
+				WithError(contour_v1.ConditionTypeRouteError, "PathMatchConditionsNotValid",
+					"route: regex can match paths outside the include prefix"),
+			{Name: "child-proxy-b", Namespace: "default"}: fixture.NewValidCondition().Valid(),
+			{Name: "root-proxy", Namespace: "default"}:    fixture.NewValidCondition().Valid(),
 		},
 	})
 }

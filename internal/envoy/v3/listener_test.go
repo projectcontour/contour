@@ -14,15 +14,20 @@
 package v3
 
 import (
+	"math"
 	"testing"
 	"time"
 
 	envoy_config_accesslog_v3 "github.com/envoyproxy/go-control-plane/envoy/config/accesslog/v3"
 	envoy_config_core_v3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	envoy_config_listener_v3 "github.com/envoyproxy/go-control-plane/envoy/config/listener/v3"
+	envoy_compression_brotli_compressor_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/compression/brotli/compressor/v3"
 	envoy_compression_gzip_compressor_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/compression/gzip/compressor/v3"
+	envoy_compression_zstd_compressor_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/compression/zstd/compressor/v3"
+	envoy_filter_http_body_size_limit_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/body_size_limit/v3"
 	envoy_filter_http_compressor_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/compressor/v3"
 	envoy_filter_http_cors_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/cors/v3"
+	envoy_filter_http_filter_chain_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/filter_chain/v3"
 	envoy_filter_http_grpc_stats_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/grpc_stats/v3"
 	envoy_filter_http_grpc_web_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/grpc_web/v3"
 	envoy_filter_http_local_ratelimit_v3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/local_ratelimit/v3"
@@ -35,6 +40,7 @@ import (
 	"github.com/envoyproxy/go-control-plane/pkg/wellknown"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/anypb"
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
@@ -49,17 +55,6 @@ import (
 	"github.com/projectcontour/contour/internal/protobuf"
 	"github.com/projectcontour/contour/internal/timeout"
 )
-
-var compressorContentTypes = []string{
-	// Default content-types https://github.com/envoyproxy/envoy/blob/e74999dbdb12aa4d6b7a5d62d51731ea86bf72be/source/extensions/filters/http/compressor/compressor_filter.cc#L35-L38
-	"text/html", "text/plain", "text/css", "application/javascript", "application/x-javascript",
-	"text/javascript", "text/x-javascript", "text/ecmascript", "text/js", "text/jscript",
-	"text/x-js", "application/ecmascript", "application/x-json", "application/xml",
-	"application/json", "image/svg+xml", "text/xml", "application/xhtml+xml",
-	// Additional content-types for grpc-web https://github.com/grpc/grpc/blob/master/doc/PROTOCOL-WEB.md#protocol-differences-vs-grpc-over-http2
-	"application/grpc-web", "application/grpc-web+proto", "application/grpc-web+json", "application/grpc-web+thrift",
-	"application/grpc-web-text", "application/grpc-web-text+proto", "application/grpc-web-text+thrift",
-}
 
 func TestCodecForVersions(t *testing.T) {
 	assert.Equal(t, HTTPVersionAuto, CodecForVersions(HTTPVersionAuto))
@@ -601,7 +596,7 @@ func TestHTTPConnectionManager(t *testing.T) {
 					},
 					ResponseDirectionConfig: &envoy_filter_http_compressor_v3.Compressor_ResponseDirectionConfig{
 						CommonConfig: &envoy_filter_http_compressor_v3.Compressor_CommonDirectionConfig{
-							ContentType: compressorContentTypes,
+							ContentTypeMatcher: compressorContentTypeMatchers,
 						},
 					},
 				}),
@@ -636,7 +631,7 @@ func TestHTTPConnectionManager(t *testing.T) {
 				),
 			},
 		}, {
-			Name: LuaFilterName,
+			Name: LuaCookieRewriteFilterName,
 			ConfigType: &envoy_filter_network_http_connection_manager_v3.HttpFilter_TypedConfig{
 				TypedConfig: protobuf.MustMarshalAny(&envoy_filter_http_lua_v3.Lua{
 					SourceCodes: map[string]*envoy_config_core_v3.DataSource{
@@ -1813,6 +1808,24 @@ func TestBuilderValidation(t *testing.T) {
 		},
 	})
 	require.Errorf(t, badBuilder.Validate(), "Adding a filter after the Router filter should fail")
+
+	require.NoError(t, envoygen.HTTPConnectionManagerBuilder().
+		AddFilter(FilterMisdirectedRequests()).
+		DefaultFilters().
+		AddBodySizeLimitFilter(ptr.To(uint64(1024))).
+		Validate(),
+		"ConnectionManager with misdirected requests, default and body size limit filters failed validation")
+
+	duplicateName := envoygen.HTTPConnectionManagerBuilder().
+		DefaultFilters().
+		AddFilter(&envoy_filter_network_http_connection_manager_v3.HttpFilter{
+			Name: "some-filter",
+		}).
+		AddFilter(&envoy_filter_network_http_connection_manager_v3.HttpFilter{
+			Name: "some-filter",
+		})
+	require.EqualError(t, duplicateName.Validate(), `duplicate HTTP filter name "some-filter"`,
+		"Filters with the same name should fail validation")
 }
 
 func TestAddFilter(t *testing.T) {
@@ -1847,7 +1860,7 @@ func TestAddFilter(t *testing.T) {
 		},
 	}
 	luaFilter := &envoy_filter_network_http_connection_manager_v3.HttpFilter{
-		Name: LuaFilterName,
+		Name: LuaCookieRewriteFilterName,
 		ConfigType: &envoy_filter_network_http_connection_manager_v3.HttpFilter_TypedConfig{
 			TypedConfig: protobuf.MustMarshalAny(&envoy_filter_http_lua_v3.Lua{
 				SourceCodes: map[string]*envoy_config_core_v3.DataSource{
@@ -1890,7 +1903,7 @@ func TestAddFilter(t *testing.T) {
 				},
 				ResponseDirectionConfig: &envoy_filter_http_compressor_v3.Compressor_ResponseDirectionConfig{
 					CommonConfig: &envoy_filter_http_compressor_v3.Compressor_CommonDirectionConfig{
-						ContentType: compressorContentTypes,
+						ContentTypeMatcher: compressorContentTypeMatchers,
 					},
 				},
 			}),
@@ -1984,6 +1997,197 @@ func TestAddFilter(t *testing.T) {
 	})
 }
 
+// TestAddBodySizeLimitFilter checks that the body size limit filter is only
+// added when a limit is configured, and that it is wrapped in a filter chain
+// filter as Envoy expects.
+func TestAddBodySizeLimitFilter(t *testing.T) {
+	envoygen := NewEnvoyGen(EnvoyGenOpt{
+		XDSClusterName: DefaultXDSClusterName,
+	})
+
+	routerFilter := &envoy_filter_network_http_connection_manager_v3.HttpFilter{
+		Name: "router",
+		ConfigType: &envoy_filter_network_http_connection_manager_v3.HttpFilter_TypedConfig{
+			TypedConfig: protobuf.MustMarshalAny(&envoy_filter_http_router_v3.Router{}),
+		},
+	}
+	grpcWebFilter := &envoy_filter_network_http_connection_manager_v3.HttpFilter{
+		Name: GRPCWebFilterName,
+		ConfigType: &envoy_filter_network_http_connection_manager_v3.HttpFilter_TypedConfig{
+			TypedConfig: protobuf.MustMarshalAny(&envoy_filter_http_grpc_web_v3.GrpcWeb{}),
+		},
+	}
+
+	tests := map[string]struct {
+		builder             *httpConnectionManagerBuilder
+		maxRequestBodyBytes *uint64
+		want                []*envoy_filter_network_http_connection_manager_v3.HttpFilter
+	}{
+		"nil limit adds no filter to an empty builder": {
+			builder:             envoygen.HTTPConnectionManagerBuilder(),
+			maxRequestBodyBytes: nil,
+			want:                nil,
+		},
+		"nil limit leaves an existing filter list untouched": {
+			builder:             envoygen.HTTPConnectionManagerBuilder().AddFilter(grpcWebFilter).AddFilter(routerFilter),
+			maxRequestBodyBytes: nil,
+			want: []*envoy_filter_network_http_connection_manager_v3.HttpFilter{
+				grpcWebFilter,
+				routerFilter,
+			},
+		},
+		"limit adds the filter to an empty builder": {
+			builder:             envoygen.HTTPConnectionManagerBuilder(),
+			maxRequestBodyBytes: ptr.To(uint64(1024)),
+			want: []*envoy_filter_network_http_connection_manager_v3.HttpFilter{
+				bodySizeLimitFilter(1024),
+			},
+		},
+		"a zero limit still adds the filter": {
+			builder:             envoygen.HTTPConnectionManagerBuilder(),
+			maxRequestBodyBytes: ptr.To(uint64(0)),
+			want: []*envoy_filter_network_http_connection_manager_v3.HttpFilter{
+				bodySizeLimitFilter(0),
+			},
+		},
+		"the maximum uint64 limit is preserved": {
+			builder:             envoygen.HTTPConnectionManagerBuilder(),
+			maxRequestBodyBytes: ptr.To(uint64(math.MaxUint64)),
+			want: []*envoy_filter_network_http_connection_manager_v3.HttpFilter{
+				bodySizeLimitFilter(math.MaxUint64),
+			},
+		},
+		"the filter is inserted before an existing router filter": {
+			builder:             envoygen.HTTPConnectionManagerBuilder().AddFilter(routerFilter),
+			maxRequestBodyBytes: ptr.To(uint64(2048)),
+			want: []*envoy_filter_network_http_connection_manager_v3.HttpFilter{
+				bodySizeLimitFilter(2048),
+				routerFilter,
+			},
+		},
+		"the filter is appended after non-terminating filters": {
+			builder:             envoygen.HTTPConnectionManagerBuilder().AddFilter(grpcWebFilter),
+			maxRequestBodyBytes: ptr.To(uint64(2048)),
+			want: []*envoy_filter_network_http_connection_manager_v3.HttpFilter{
+				grpcWebFilter,
+				bodySizeLimitFilter(2048),
+			},
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			got := tc.builder.AddBodySizeLimitFilter(tc.maxRequestBodyBytes)
+
+			// The builder is fluent, so the same instance must be returned.
+			assert.Same(t, tc.builder, got)
+
+			require.Len(t, got.filters, len(tc.want))
+			for i := range tc.want {
+				protobuf.ExpectEqual(t, tc.want[i], got.filters[i])
+			}
+		})
+	}
+}
+
+// TestAddBodySizeLimitFilterDefaultFilters checks that adding the body size
+// limit filter to the default filter set keeps the router filter last, so the
+// resulting connection manager is still valid.
+func TestAddBodySizeLimitFilterDefaultFilters(t *testing.T) {
+	envoygen := NewEnvoyGen(EnvoyGenOpt{
+		XDSClusterName: DefaultXDSClusterName,
+	})
+
+	defaultOnly := envoygen.HTTPConnectionManagerBuilder().DefaultFilters()
+	require.NoError(t, defaultOnly.Validate())
+
+	withLimit := envoygen.HTTPConnectionManagerBuilder().
+		DefaultFilters().
+		AddBodySizeLimitFilter(ptr.To(uint64(4096)))
+
+	require.NoError(t, withLimit.Validate(),
+		"connection manager with a body size limit filter failed validation")
+	require.Len(t, withLimit.filters, len(defaultOnly.filters)+1)
+
+	// The body size limit filter is inserted just before the router filter,
+	// leaving the order of the default filters unchanged.
+	names := make([]string, 0, len(withLimit.filters))
+	for _, f := range withLimit.filters {
+		names = append(names, f.GetName())
+	}
+
+	wantNames := make([]string, 0, len(defaultOnly.filters)+1)
+	for _, f := range defaultOnly.filters[:len(defaultOnly.filters)-1] {
+		wantNames = append(wantNames, f.GetName())
+	}
+	wantNames = append(wantNames, FilterChainFilterName, "router")
+
+	assert.Equal(t, wantNames, names)
+
+	protobuf.ExpectEqual(t, bodySizeLimitFilter(4096), withLimit.filters[len(withLimit.filters)-2])
+
+	// Not configuring a limit must not change the default filters at all.
+	withoutLimit := envoygen.HTTPConnectionManagerBuilder().
+		DefaultFilters().
+		AddBodySizeLimitFilter(nil)
+	assert.Equal(t, defaultOnly.filters, withoutLimit.filters)
+}
+
+// TestAddBodySizeLimitFilterTypedConfig unmarshals the generated filter to
+// verify the nested configuration Envoy actually consumes.
+func TestAddBodySizeLimitFilterTypedConfig(t *testing.T) {
+	envoygen := NewEnvoyGen(EnvoyGenOpt{
+		XDSClusterName: DefaultXDSClusterName,
+	})
+
+	const limit uint64 = 12345
+
+	filters := envoygen.HTTPConnectionManagerBuilder().
+		AddBodySizeLimitFilter(ptr.To(limit)).
+		filters
+
+	require.Len(t, filters, 1)
+	assert.Equal(t, FilterChainFilterName, filters[0].GetName())
+
+	chainConfig := &envoy_filter_http_filter_chain_v3.FilterChainConfig{}
+	require.NoError(t, filters[0].GetTypedConfig().UnmarshalTo(chainConfig))
+
+	// The limit applies to all requests, so it goes in the default chain.
+	require.NotNil(t, chainConfig.GetDefaultFilterChain())
+	require.Len(t, chainConfig.GetDefaultFilterChain().GetFilters(), 1)
+
+	nested := chainConfig.GetDefaultFilterChain().GetFilters()[0]
+	assert.Equal(t, "body_size_limit", nested.GetName())
+
+	bodySizeLimit := &envoy_filter_http_body_size_limit_v3.BodySizeLimit{}
+	require.NoError(t, nested.GetTypedConfig().UnmarshalTo(bodySizeLimit))
+
+	require.NotNil(t, bodySizeLimit.GetMaxRequestBytes())
+	assert.Equal(t, limit, bodySizeLimit.GetMaxRequestBytes().GetValue())
+}
+
+// bodySizeLimitFilter returns the HTTP filter that AddBodySizeLimitFilter is
+// expected to generate for the given limit.
+func bodySizeLimitFilter(maxRequestBytes uint64) *envoy_filter_network_http_connection_manager_v3.HttpFilter {
+	return &envoy_filter_network_http_connection_manager_v3.HttpFilter{
+		Name: FilterChainFilterName,
+		ConfigType: &envoy_filter_network_http_connection_manager_v3.HttpFilter_TypedConfig{
+			TypedConfig: protobuf.MustMarshalAny(&envoy_filter_http_filter_chain_v3.FilterChainConfig{
+				DefaultFilterChain: &envoy_filter_http_filter_chain_v3.FilterChain{
+					Filters: []*envoy_config_core_v3.TypedExtensionConfig{
+						{
+							Name: "body_size_limit",
+							TypedConfig: protobuf.MustMarshalAny(&envoy_filter_http_body_size_limit_v3.BodySizeLimit{
+								MaxRequestBytes: wrapperspb.UInt64(maxRequestBytes),
+							}),
+						},
+					},
+				},
+			}),
+		},
+	}
+}
+
 func authzFilter(extras ...any) *envoy_filter_network_http_connection_manager_v3.HttpFilter {
 	sni := ""
 	if len(extras) > 0 {
@@ -2004,4 +2208,91 @@ func authzFilter(extras ...any) *envoy_filter_network_http_connection_manager_v3
 		AuthorizationResponseTimeout:       timeout.Setting{},
 		AuthorizationServerWithRequestBody: body,
 	})
+}
+
+func TestHTTPConnectionManagerCompressionAlgorithms(t *testing.T) {
+	envoyGen := NewEnvoyGen(EnvoyGenOpt{
+		XDSClusterName: DefaultXDSClusterName,
+	})
+
+	type compressorExpectation struct {
+		name                  string
+		compressorLibraryName string
+		compressorLibrary     proto.Message
+		chooseFirst           bool
+	}
+
+	tests := map[string]struct {
+		algorithms *[]contour_v1alpha1.CompressionAlgorithm
+		want       []compressorExpectation
+	}{
+		"one algorithm": {
+			algorithms: &[]contour_v1alpha1.CompressionAlgorithm{contour_v1alpha1.ZstdCompression},
+			want: []compressorExpectation{
+				{name: CompressorFilterName, compressorLibraryName: "zstd", compressorLibrary: &envoy_compression_zstd_compressor_v3.Zstd{}},
+			},
+		},
+		"two algorithms": {
+			algorithms: &[]contour_v1alpha1.CompressionAlgorithm{
+				contour_v1alpha1.BrotliCompression,
+				contour_v1alpha1.GzipCompression,
+			},
+			want: []compressorExpectation{
+				{name: CompressorFilterName + ".brotli", compressorLibraryName: "brotli", compressorLibrary: &envoy_compression_brotli_compressor_v3.Brotli{}, chooseFirst: true},
+				{name: CompressorFilterName + ".gzip", compressorLibraryName: "gzip", compressorLibrary: &envoy_compression_gzip_compressor_v3.Gzip{}},
+			},
+		},
+		"three algorithms": {
+			algorithms: &[]contour_v1alpha1.CompressionAlgorithm{
+				contour_v1alpha1.GzipCompression,
+				contour_v1alpha1.BrotliCompression,
+				contour_v1alpha1.ZstdCompression,
+			},
+			want: []compressorExpectation{
+				{name: CompressorFilterName + ".gzip", compressorLibraryName: "gzip", compressorLibrary: &envoy_compression_gzip_compressor_v3.Gzip{}, chooseFirst: true},
+				{name: CompressorFilterName + ".brotli", compressorLibraryName: "brotli", compressorLibrary: &envoy_compression_brotli_compressor_v3.Brotli{}},
+				{name: CompressorFilterName + ".zstd", compressorLibraryName: "zstd", compressorLibrary: &envoy_compression_zstd_compressor_v3.Zstd{}},
+			},
+		},
+		"empty algorithms disables compression": {
+			algorithms: &[]contour_v1alpha1.CompressionAlgorithm{},
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			gotFilter := envoyGen.HTTPConnectionManagerBuilder().
+				Compression(&contour_v1alpha1.EnvoyCompression{Algorithms: tc.algorithms}).
+				DefaultFilters().
+				Get()
+
+			var got envoy_filter_network_http_connection_manager_v3.HttpConnectionManager
+			require.NoError(t, gotFilter.GetTypedConfig().UnmarshalTo(&got))
+			require.GreaterOrEqual(t, len(got.HttpFilters), len(tc.want)+1)
+			assert.Equal(t, GRPCWebFilterName, got.HttpFilters[len(tc.want)].Name)
+
+			for i, want := range tc.want {
+				var compressor envoy_filter_http_compressor_v3.Compressor
+				require.NoError(t, got.HttpFilters[i].GetTypedConfig().UnmarshalTo(&compressor))
+
+				assert.Equal(t, want.name, got.HttpFilters[i].Name)
+				require.NotNil(t, compressor.CompressorLibrary)
+				require.NotNil(t, compressor.CompressorLibrary.TypedConfig)
+				assert.Equal(t, want.compressorLibraryName, compressor.CompressorLibrary.Name)
+				assert.True(t, compressor.CompressorLibrary.TypedConfig.MessageIs(want.compressorLibrary))
+				assert.Equal(t, want.chooseFirst, compressor.ChooseFirst)
+				// Accept-Encoding must reach the upstream so it can compress responses itself.
+				assert.False(t, compressor.ResponseDirectionConfig.RemoveAcceptEncodingHeader)
+
+				// Content types are matched with content_type_matcher.
+				commonConfig := compressor.ResponseDirectionConfig.CommonConfig
+				require.NotNil(t, commonConfig)
+				require.Len(t, commonConfig.ContentTypeMatcher, len(compressorContentTypes))
+				for j, contentType := range compressorContentTypes {
+					assert.Equal(t, contentType, commonConfig.ContentTypeMatcher[j].GetExact())
+					assert.True(t, commonConfig.ContentTypeMatcher[j].IgnoreCase)
+				}
+			}
+		})
+	}
 }

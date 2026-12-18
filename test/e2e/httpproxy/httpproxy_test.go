@@ -153,6 +153,40 @@ var _ = Describe("HTTPProxy", func() {
 		})
 	})
 
+	Context("maxRequestBodyBytes option", func() {
+		Context("not set", func() {
+			f.NamespacedTest("httpproxy-no-request-body-size-limit", testRequestBodySizeLimit(false))
+		})
+
+		Context("set to a limit", func() {
+			BeforeEach(func() {
+				contourConfig.Listener.MaxRequestBodyBytes = ptr.To(uint64(requestBodySizeLimitBytes))
+				contourConfiguration.Spec.Envoy.Listener.MaxRequestBodyBytes = ptr.To(uint64(requestBodySizeLimitBytes))
+			})
+
+			f.NamespacedTest("httpproxy-request-body-size-limit", testRequestBodySizeLimit(true))
+		})
+	})
+
+	Context("proxyProtocolSettings with PROXY protocol", func() {
+		BeforeEach(func() {
+			// Envoy accepts plaintext connections that carry a PROXY protocol
+			// header and derives X-Forwarded-Proto from its destination port.
+			additionalContourArgs = append(additionalContourArgs, "--use-proxy-protocol")
+			contourConfig.Listener.ProxyProtocolSettings = &config.ProxyProtocolSettings{
+				HTTPSDestinationPorts: []uint32{443},
+				HTTPDestinationPorts:  []uint32{80},
+			}
+			contourConfiguration.Spec.Envoy.Listener.UseProxyProto = ptr.To(true)
+			contourConfiguration.Spec.Envoy.Listener.ProxyProtocolSettings = &contour_v1alpha1.ProxyProtocolSettings{
+				HTTPSDestinationPorts: []uint32{443},
+				HTTPDestinationPorts:  []uint32{80},
+			}
+		})
+
+		f.NamespacedTest("httpproxy-forward-proto-config", testForwardProtoConfig)
+	})
+
 	f.NamespacedTest("httpproxy-client-cert-auth", testClientCertAuth)
 
 	f.NamespacedTest("httpproxy-tcproute-https-termination", testTCPRouteHTTPSTermination)
@@ -310,6 +344,25 @@ var _ = Describe("HTTPProxy", func() {
 				}
 			})
 			testEnvoyDisableCompression(namespace, "zstd", "zstd", false)
+		})
+	})
+
+	f.NamespacedTest("httpproxy-multi-compression", func(namespace string) {
+		Context("with brotli and gzip compression", func() {
+			BeforeEach(func() {
+				contourConfig.Compression = config.CompressionParameters{
+					Algorithms: &[]config.CompressionAlgorithm{config.CompressionBrotli, config.CompressionGzip},
+				}
+				contourConfiguration.Spec.Envoy.Listener.Compression = &contour_v1alpha1.EnvoyCompression{
+					Algorithms: &[]contour_v1alpha1.CompressionAlgorithm{
+						contour_v1alpha1.BrotliCompression,
+						contour_v1alpha1.GzipCompression,
+					},
+				}
+			})
+			// Client lists gzip first, so br proves the first configured algorithm wins the tie.
+			testEnvoyDisableCompression(namespace, "gzip, br", "br", false)
+			testEnvoyDisableCompression(namespace, "gzip", "gzip", false)
 		})
 	})
 
