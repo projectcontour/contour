@@ -78,6 +78,10 @@ Bugfender is a log aggregation platform designed for mobile and web front-end ap
 
 At Bugfender, we chose Contour as Kubernetes ingress for its high performance. With millions of devices running Bugfender's SDK simultaneously communicating with our backend, Contour proves more efficient in handling TLS connections than its alternatives. This was pivotal for our growth.
 
+**[GameServerKings](https://www.gameserverkings.com/)**
+
+GameServerKings uses Contour for Kubernetes ingress.
+
 ## Adding a logo to projectcontour.io
 
 If you would like to add your logo to a future `Adopters of Contour` section
