@@ -16,8 +16,10 @@ package dag
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -143,6 +145,9 @@ func headersPolicyService(defaultPolicy *HeadersPolicy, policy *contour_v1.Heade
 				if HostRewriteHeader := extractHostRewriteHeaderValue(v); HostRewriteHeader != "" {
 					return nil, fmt.Errorf("rewriting %q host header with dynamic value is not supported on service", key)
 				}
+				if err := validateHostRewrite(v); err != nil {
+					return nil, err
+				}
 				userPolicy.HostRewrite = v
 			}
 			continue
@@ -204,6 +209,9 @@ func headersPolicyRoute(policy *contour_v1.HeadersPolicy, allowHostRewrite bool,
 				hostRewriteHeader = http.CanonicalHeaderKey(extractedHostRewriteHeader)
 				continue
 			}
+			if err := validateHostRewrite(entry.Value); err != nil {
+				return nil, err
+			}
 			hostRewrite = entry.Value
 			continue
 		}
@@ -243,6 +251,65 @@ func headersPolicyRoute(policy *contour_v1.HeadersPolicy, allowHostRewrite bool,
 		HostRewriteHeader: hostRewriteHeader,
 		Remove:            rl,
 	}, nil
+}
+
+func validateHostRewrite(value string) error {
+	host := value
+	hasPort := false
+
+	if h, port, err := net.SplitHostPort(value); err == nil {
+		host = h
+		hasPort = true
+		if _, err := strconv.ParseUint(port, 10, 16); err != nil {
+			return fmt.Errorf("invalid host rewrite %q: invalid port %q", value, port)
+		}
+	}
+
+	if strings.HasPrefix(value, "[") {
+		if !hasPort {
+			if !strings.HasSuffix(value, "]") {
+				return fmt.Errorf("invalid host rewrite %q: invalid IPv6 literal", value)
+			}
+
+			host = value[1 : len(value)-1]
+		}
+
+		if strings.ContainsAny(host, "[]") || !strings.Contains(host, ":") || net.ParseIP(host) == nil {
+			return fmt.Errorf("invalid host rewrite %q: invalid IPv6 literal", value)
+		}
+
+		return nil
+	}
+
+	if strings.HasSuffix(value, "]") {
+		return fmt.Errorf("invalid host rewrite %q: invalid IPv6 literal", value)
+	}
+
+	if net.ParseIP(host) != nil {
+		if strings.Contains(host, ":") {
+			return fmt.Errorf("invalid host rewrite %q: invalid IPv6 literal", value)
+		}
+
+		return nil
+	}
+
+	host = strings.TrimSuffix(host, ".")
+	if strings.IndexFunc(host, func(r rune) bool { return r > 127 }) != -1 {
+		return fmt.Errorf("invalid host rewrite %q: non-ASCII hostname", value)
+	}
+
+	host = strings.ToLower(host)
+	if msgs := validation.IsDNS1123Subdomain(host); len(msgs) != 0 {
+		return fmt.Errorf("invalid host rewrite %q: %v", value, msgs)
+	}
+
+	for _, label := range strings.Split(host, ".") {
+		if msgs := validation.IsDNS1123Label(label); len(msgs) != 0 {
+			return fmt.Errorf("invalid host rewrite %q: %v", value, msgs)
+		}
+	}
+
+	return nil
 }
 
 // extractHostRewriteHeaderValue returns the value of the header
