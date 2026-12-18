@@ -1175,6 +1175,21 @@ func (p *HTTPProxyProcessor) computeRoutes(
 			r.JWTProvider = defaultJWTProvider
 		}
 
+		// JWT verification and vhost authorization are not applied on the
+		// insecure listener.
+		if route.PermitInsecure && !p.DisablePermitInsecure {
+			if len(r.JWTProvider) > 0 {
+				validCond.AddError(contour_v1.ConditionTypeJWTVerificationError, "PermitInsecureWithJWTVerification",
+					"route's permitInsecure and JWT verification are incompatible, set jwtVerificationPolicy.disabled to allow insecure requests")
+				return nil
+			}
+			if vh := rootProxy.Spec.VirtualHost; vh.AuthorizationConfigured() && vh.Authorization.ExtensionServiceRef.IsConfigured() && !r.AuthDisabled {
+				validCond.AddError(contour_v1.ConditionTypeAuthError, "PermitInsecureWithAuthorization",
+					"route's permitInsecure and authorization are incompatible, set authPolicy.disabled to allow insecure requests")
+				return nil
+			}
+		}
+
 		r.IPFilterAllow, r.IPFilterRules, err = toIPFilterRules(route.IPAllowFilterPolicy, route.IPDenyFilterPolicy, validCond)
 		if err != nil {
 			return nil

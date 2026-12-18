@@ -33,6 +33,7 @@ import (
 	gatewayapi_v1beta1 "sigs.k8s.io/gateway-api/apis/v1beta1"
 
 	contour_v1 "github.com/projectcontour/contour/apis/projectcontour/v1"
+	contour_v1alpha1 "github.com/projectcontour/contour/apis/projectcontour/v1alpha1"
 	"github.com/projectcontour/contour/internal/fixture"
 	"github.com/projectcontour/contour/internal/gatewayapi"
 	"github.com/projectcontour/contour/internal/k8s"
@@ -58,6 +59,9 @@ func TestDAGStatus(t *testing.T) {
 				Processors: []Processor{
 					&ListenerProcessor{},
 					&IngressProcessor{
+						FieldLogger: fixture.NewTestLogger(t),
+					},
+					&ExtensionServiceProcessor{
 						FieldLogger: fixture.NewTestLogger(t),
 					},
 					&HTTPProxyProcessor{
@@ -3316,6 +3320,92 @@ func TestDAGStatus(t *testing.T) {
 		want: map[types.NamespacedName]contour_v1.DetailedCondition{
 			k8s.NamespacedNameOf(proxyAuthHTTP): fixture.NewValidCondition().WithGeneration(proxyAuthHTTP.Generation).
 				WithError(contour_v1.ConditionTypeAuthError, "AuthNotPermitted", "Spec.VirtualHost.Authorization.ExtensionServiceRef can only be defined for root HTTPProxies that terminate TLS"),
+		},
+	})
+
+	proxyPermitInsecureJWT := fixture.NewProxy("roots/permit-insecure-jwt").
+		WithSpec(contour_v1.HTTPProxySpec{
+			VirtualHost: &contour_v1.VirtualHost{
+				Fqdn: "example.com",
+				TLS: &contour_v1.TLS{
+					SecretName: fixture.SecretRootsCert.Name,
+				},
+				JWTProviders: []contour_v1.JWTProvider{{
+					Name:       "provider-1",
+					Default:    true,
+					RemoteJWKS: contour_v1.RemoteJWKS{URI: "https://jwt.example.com/jwks.json"},
+				}},
+			},
+			Routes: []contour_v1.Route{{
+				Conditions:     []contour_v1.MatchCondition{{Prefix: "/health"}},
+				PermitInsecure: true,
+				Services:       []contour_v1.Service{{Name: "home", Port: 8080}},
+			}},
+		})
+
+	run(t, "permitInsecure and JWT verification are incompatible", testcase{
+		objs: []any{fixture.SecretRootsCert, fixture.ServiceRootsHome, proxyPermitInsecureJWT},
+		want: map[types.NamespacedName]contour_v1.DetailedCondition{
+			k8s.NamespacedNameOf(proxyPermitInsecureJWT): fixture.NewValidCondition().WithGeneration(proxyPermitInsecureJWT.Generation).
+				WithError(contour_v1.ConditionTypeJWTVerificationError, "PermitInsecureWithJWTVerification", "route's permitInsecure and JWT verification are incompatible, set jwtVerificationPolicy.disabled to allow insecure requests"),
+		},
+	})
+
+	proxyPermitInsecureJWTDisabled := proxyPermitInsecureJWT.DeepCopy()
+	proxyPermitInsecureJWTDisabled.Spec.Routes[0].JWTVerificationPolicy = &contour_v1.JWTVerificationPolicy{Disabled: true}
+
+	run(t, "permitInsecure with JWT verification disabled on route is valid", testcase{
+		objs: []any{fixture.SecretRootsCert, fixture.ServiceRootsHome, proxyPermitInsecureJWTDisabled},
+		want: map[types.NamespacedName]contour_v1.DetailedCondition{
+			k8s.NamespacedNameOf(proxyPermitInsecureJWTDisabled): fixture.NewValidCondition().WithGeneration(proxyPermitInsecureJWTDisabled.Generation).Valid(),
+		},
+	})
+
+	authExtensionService := &contour_v1alpha1.ExtensionService{
+		ObjectMeta: fixture.ObjectMeta("auth/extension"),
+		Spec: contour_v1alpha1.ExtensionServiceSpec{
+			Services: []contour_v1alpha1.ExtensionServiceTarget{{Name: "oidc-server", Port: 8081}},
+		},
+	}
+	authService := fixture.NewService("auth/oidc-server").WithPorts(core_v1.ServicePort{Port: 8081})
+
+	proxyPermitInsecureAuth := fixture.NewProxy("roots/permit-insecure-auth").
+		WithSpec(contour_v1.HTTPProxySpec{
+			VirtualHost: &contour_v1.VirtualHost{
+				Fqdn: "example.com",
+				TLS: &contour_v1.TLS{
+					SecretName: fixture.SecretRootsCert.Name,
+				},
+				Authorization: &contour_v1.AuthorizationServer{
+					ExtensionServiceRef: contour_v1.ExtensionServiceReference{
+						APIVersion: "projectcontour.io/v1alpha1",
+						Namespace:  "auth",
+						Name:       "extension",
+					},
+				},
+			},
+			Routes: []contour_v1.Route{{
+				Conditions:     []contour_v1.MatchCondition{{Prefix: "/health"}},
+				PermitInsecure: true,
+				Services:       []contour_v1.Service{{Name: "home", Port: 8080}},
+			}},
+		})
+
+	run(t, "permitInsecure and authorization are incompatible", testcase{
+		objs: []any{fixture.SecretRootsCert, fixture.ServiceRootsHome, authService, authExtensionService, proxyPermitInsecureAuth},
+		want: map[types.NamespacedName]contour_v1.DetailedCondition{
+			k8s.NamespacedNameOf(proxyPermitInsecureAuth): fixture.NewValidCondition().WithGeneration(proxyPermitInsecureAuth.Generation).
+				WithError(contour_v1.ConditionTypeAuthError, "PermitInsecureWithAuthorization", "route's permitInsecure and authorization are incompatible, set authPolicy.disabled to allow insecure requests"),
+		},
+	})
+
+	proxyPermitInsecureAuthDisabled := proxyPermitInsecureAuth.DeepCopy()
+	proxyPermitInsecureAuthDisabled.Spec.Routes[0].AuthPolicy = &contour_v1.AuthorizationPolicy{Disabled: true}
+
+	run(t, "permitInsecure with authorization disabled on route is valid", testcase{
+		objs: []any{fixture.SecretRootsCert, fixture.ServiceRootsHome, authService, authExtensionService, proxyPermitInsecureAuthDisabled},
+		want: map[types.NamespacedName]contour_v1.DetailedCondition{
+			k8s.NamespacedNameOf(proxyPermitInsecureAuthDisabled): fixture.NewValidCondition().WithGeneration(proxyPermitInsecureAuthDisabled.Generation).Valid(),
 		},
 	})
 
