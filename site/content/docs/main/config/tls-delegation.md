@@ -74,6 +74,13 @@ spec:
     secretName: example-com-wildcard
 ```
 
+## Shared certificates and “default” certificates
+
+Certificate delegation makes a secret available in other namespaces, but it does not make that certificate an implicit default for every virtual host. Each HTTPProxy or Ingress must still reference the delegated secret.
+
+For example, a cluster administrator can delegate one wildcard secret with `targetNamespaces: ["*"]`; application teams then reference the same secret from their own resources. When many resources need the same certificate, generate or patch those references with your existing GitOps or admission-policy tooling.
+
+The [fallback certificate](tls-termination.md#fallback-certificate) serves a different purpose: it is used for legacy TLS clients that do not send a server name. It is not a catch-all certificate for ordinary SNI-capable HTTPS clients, and it has additional compatibility limitations described in that guide.
 
 [0]: https://github.com/projectcontour/contour/issues/3544
 [1]: /docs/{{< param version >}}/config/api/#projectcontour.io/v1.TLSCertificateDelegation
