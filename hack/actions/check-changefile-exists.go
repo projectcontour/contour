@@ -27,9 +27,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/google/go-github/v48/github"
+	"github.com/google/go-github/v93/github"
 	"github.com/sirupsen/logrus"
-	"golang.org/x/oauth2"
 )
 
 func main() {
@@ -75,12 +74,10 @@ or https://github.com/projectcontour/contour/blob/main/design/changelog.md for b
 	// labels associated with the PR.
 	ctx := context.Background()
 
-	ts := oauth2.StaticTokenSource(
-		&oauth2.Token{AccessToken: token},
-	)
-	tc := oauth2.NewClient(ctx, ts)
-
-	client := github.NewClient(tc)
+	client, err := github.NewClient(github.WithAuthToken(token))
+	if err != nil {
+		log.Fatalf("Couldn't create GitHub client: %s", err)
+	}
 
 	prDetails, _, err := client.PullRequests.Get(ctx, "projectcontour", "contour", pr)
 	if err != nil {
@@ -99,7 +96,7 @@ or https://github.com/projectcontour/contour/blob/main/design/changelog.md for b
 	// Labels guaranteed to be unique and exist based on label check action.
 	changelogFiles := []string{}
 	for _, label := range prDetails.Labels {
-		name := *label.Name
+		name := label.Name
 		if !strings.HasPrefix(name, "release-note/") {
 			continue
 		}
