@@ -662,7 +662,7 @@ func TestCluster(t *testing.T) {
 				},
 			},
 			want: &envoy_config_cluster_v3.Cluster{
-				Name:                 "default/kuard/443/1060b87aca",
+				Name:                 "default/kuard/443/bdc3f4297e",
 				AltStatName:          "default_kuard_443",
 				ClusterDiscoveryType: ClusterDiscoveryType(envoy_config_cluster_v3.Cluster_EDS),
 				EdsClusterConfig: &envoy_config_cluster_v3.Cluster_EdsClusterConfig{
@@ -1276,7 +1276,7 @@ func TestClustername(t *testing.T) {
 				PanicThreshold: 50,
 			},
 		},
-		want: "default/backend/80/1060b87aca",
+		want: "default/backend/80/bdc3f4297e",
 	})
 
 	cluster1 := &dag.Cluster{

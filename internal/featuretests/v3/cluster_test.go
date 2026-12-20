@@ -1311,7 +1311,7 @@ func TestTCPHealthCheckPanicThreshold(t *testing.T) {
 
 	c.Status(proxy1).IsValid()
 
-	hcCluster := cluster("default/backend/80/886e43655f", "default/backend", "default_backend_80")
+	hcCluster := cluster("default/backend/80/c61c0cc284", "default/backend", "default_backend_80")
 	hcCluster.HealthChecks = []*envoy_config_core_v3.HealthCheck{{
 		Timeout:            durationpb.New(2 * time.Second),
 		Interval:           durationpb.New(10 * time.Second),
