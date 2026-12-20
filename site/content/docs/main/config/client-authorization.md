@@ -16,7 +16,7 @@ authorization of a HTTP request:
 </p>
 
 The [external authorization][7] guides demonstrates how to deploy HTTP basic
-authentication using Contour and [contour-authserver](https://github.com/projectcontour/contour-authserver).
+authentication using Contour and the gRPC authorization server [contour-authserver](https://github.com/projectcontour/contour-authserver).
 
 ## Extension Services
 
@@ -26,9 +26,9 @@ This API creates a cluster which Envoy can use to send requests to an external s
 In principle, the Envoy cluster can be used for any purpose, but in this
 document we are concerned only with how to use it as an authorization service.
 
-An authorization service is a gRPC service that implements the Envoy [CheckRequest][3] protocol.
-Note that Contour requires the extension to implement the "v3" version of the protocol.
-Contour is compatible with any authorization server that implements this protocol.
+An authorization service is a gRPC service that implements the Envoy [CheckRequest][3] protocol,
+or an HTTP service (see [HTTP Authorization Servers](#http-authorization-servers)).
+Note that Contour requires gRPC extensions to implement the "v3" version of the protocol.
 
 The primary field of interest in the `ExtensionService` CRD is the
 `.spec.services` field.
@@ -76,6 +76,20 @@ Authorization servers can only be attached to `HTTPProxy` objects that have TLS
 termination enabled.
 Client authorization is not compatible with the [fallback certificate](tls-termination.md#fallback-certificate) feature.
 
+If the upstream trusts headers set by the authorization server, such as `x-user-id`,
+the authorization server should set or remove them on every allowed request.
+Otherwise, a header with the same name sent by the client reaches the upstream.
+A gRPC authorization server can remove headers with `headers_to_remove` in its response,
+and an HTTP authorization server with the `x-envoy-auth-headers-to-remove` response header.
+
+### HTTP Authorization Servers
+
+By default, Contour uses gRPC authorization servers.
+To use an HTTP authorization server, set `.spec.virtualhost.authorization.serviceType` to `http`.
+A `200` response allows the request.
+Headers listed in `httpSettings.allowedUpstreamHeaders` are copied from the response to the request sent to the upstream,
+if the response contains them.
+
 ### Migrating from Application Authorization
 
 When applications perform their own authorization, migrating to centralized
@@ -105,6 +119,7 @@ is enabled, irrespective of the virtual host setting.
 The authorization policy context is a way to configure a set of key/value
 pairs that will be sent to the authorization server with each request check
 request.
+Only gRPC authorization servers support the context.
 The keys and values that should be specified here depend on which authorization
 server has been configured.
 This facility is intended for configuring authorization-specific information, such as
