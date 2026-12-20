@@ -8,7 +8,7 @@ This document outlines a checklist for Contour security team members (at time of
 ## A CVE has been reported, what do I do?
 
 1. User discovers a vulnerability and notifies cncf-contour-maintainers@lists.cncf.io
-1. Contour maintainer team triages the vulnerability with the reporter and decide patch releases (multiple minors could be impacted) as well as downstream distributors.
+1. Contour maintainer team triages the vulnerability with the reporter and decide patch release as well as downstream distributors.
 1. Create a Security Advisory Draft on github Contour repo https://github.com/projectcontour/contour/security/advisories
     - Requires patched versions 
     - As part of this, fill out the CVSS score and CWE enumerator, and request a CVE ID via Github.
@@ -34,10 +34,10 @@ This document outlines a checklist for Contour security team members (at time of
       In the unfortunate event that you share information beyond what is permitted by this policy, you must urgently inform the [Contour Security Team](https://projectcontour.io/resources/security-process#mailing-lists) of exactly what information was leaked and to whom. If you continue to leak information and break the policy outlined here, you will be permanently removed from the list.
       ```
     - Add #security tag to message
-1. Release patches for all supported minors
+1. Release a patch for the supported release
     - Submit PRs for fixes with pithy commit messages, or even no commit message.
       The point is to ensure that we don't give away the CVE before the public release in a commit message.
-1. When all patches are released and the embargo date is reached, publish the security advisory which was in draft mode.
+1. When the patch is released and the embargo date is reached, publish the security advisory which was in draft mode.
 1. Can now send above email to the broader public Contour users mailing list as well
 1. Follow up on cncf-contour-distributors-announce@lists.cncf.io as well notifying users that releases are out
 1. Do a team retrospective on the release for the CVE if applicable

@@ -53,8 +53,8 @@ export CONTOUR_UPSTREAM_REMOTE_NAME=upstream
     ```
 1. Proofread the release notes and do any reordering, rewording, reformatting necessary, including editing or deleting the "Deprecation and Removal Notices" section.
 1. Add the new release to the compatibility matrix (`site/content/resources/compatibility-matrix.md`).
-1. Add the new release to the compatibility YAML (`/versions.yaml`). Be sure to mark this new version as supported and mark oldest currently supported version as no longer supported.
-1. Update `.github/workflows/trivy-scan.yaml` to add new release branch and remove oldest listed (should always be 3 latest branches listed).
+1. Add the new release to the compatibility YAML (`/versions.yaml`). Be sure to mark this new version as supported and the previous release as no longer supported.
+1. Update `.github/workflows/trivy-scan.yaml` to replace the previous release branch with the new release branch.
 1. Commit all changes, push the branch, and PR it into `main`.
 
 ### Branch and tag release
@@ -93,7 +93,7 @@ git push ${CONTOUR_UPSTREAM_REMOTE_NAME} ${CONTOUR_RELEASE_VERSION}
 ### Update Dependabot configuration
 
 Update the `.github/dependabot.yml` file to update the target branches for Dependabot scanning.
-The latest minor (N) and two previous minors should be scanned (N-1 and N-2).
+Replace the previous release branch with the new release branch.
 
 ### Submit a Gateway API conformance report
 
