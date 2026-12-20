@@ -222,7 +222,7 @@ func TestJWTVerification(t *testing.T) {
 				envoy_v3.VirtualHost("jwt.example.com",
 					&envoy_config_route_v3.Route{
 						Match:  routePrefix("/"),
-						Action: routeCluster("default/s1/80/da39a3ee5e"),
+						Action: routeCluster("default/s1/80/b664a94e69a45e3bac25"),
 						TypedPerFilterConfig: map[string]*anypb.Any{
 							envoy_v3.JWTAuthnFilterName: protobuf.MustMarshalAny(&envoy_filter_http_jwt_authn_v3.PerRouteConfig{
 								RequirementSpecifier: &envoy_filter_http_jwt_authn_v3.PerRouteConfig_RequirementName{RequirementName: "provider-1"},
@@ -326,11 +326,11 @@ func TestJWTVerification(t *testing.T) {
 				envoy_v3.VirtualHost("jwt.example.com",
 					&envoy_config_route_v3.Route{
 						Match:  routePrefix("/css"),
-						Action: routeCluster("default/s1/80/da39a3ee5e"),
+						Action: routeCluster("default/s1/80/b664a94e69a45e3bac25"),
 					},
 					&envoy_config_route_v3.Route{
 						Match:  routePrefix("/"),
-						Action: routeCluster("default/s1/80/da39a3ee5e"),
+						Action: routeCluster("default/s1/80/b664a94e69a45e3bac25"),
 						TypedPerFilterConfig: map[string]*anypb.Any{
 							envoy_v3.JWTAuthnFilterName: protobuf.MustMarshalAny(&envoy_filter_http_jwt_authn_v3.PerRouteConfig{
 								RequirementSpecifier: &envoy_filter_http_jwt_authn_v3.PerRouteConfig_RequirementName{RequirementName: "provider-1"},
@@ -434,11 +434,11 @@ func TestJWTVerification(t *testing.T) {
 				envoy_v3.VirtualHost("jwt.example.com",
 					&envoy_config_route_v3.Route{
 						Match:  routePrefix("/css"),
-						Action: routeCluster("default/s1/80/da39a3ee5e"),
+						Action: routeCluster("default/s1/80/b664a94e69a45e3bac25"),
 					},
 					&envoy_config_route_v3.Route{
 						Match:  routePrefix("/"),
-						Action: routeCluster("default/s1/80/da39a3ee5e"),
+						Action: routeCluster("default/s1/80/b664a94e69a45e3bac25"),
 						TypedPerFilterConfig: map[string]*anypb.Any{
 							envoy_v3.JWTAuthnFilterName: protobuf.MustMarshalAny(&envoy_filter_http_jwt_authn_v3.PerRouteConfig{
 								RequirementSpecifier: &envoy_filter_http_jwt_authn_v3.PerRouteConfig_RequirementName{RequirementName: "provider-1"},
@@ -564,7 +564,7 @@ func TestJWTVerification(t *testing.T) {
 				envoy_v3.VirtualHost("jwt.example.com",
 					&envoy_config_route_v3.Route{
 						Match:  routePrefix("/"),
-						Action: routeCluster("default/s1/80/da39a3ee5e"),
+						Action: routeCluster("default/s1/80/b664a94e69a45e3bac25"),
 						TypedPerFilterConfig: map[string]*anypb.Any{
 							envoy_v3.JWTAuthnFilterName: protobuf.MustMarshalAny(&envoy_filter_http_jwt_authn_v3.PerRouteConfig{
 								RequirementSpecifier: &envoy_filter_http_jwt_authn_v3.PerRouteConfig_RequirementName{RequirementName: "provider-2"},
@@ -708,7 +708,7 @@ func TestJWTVerification(t *testing.T) {
 				envoy_v3.VirtualHost("jwt.example.com",
 					&envoy_config_route_v3.Route{
 						Match:  routePrefix("/"),
-						Action: routeCluster("default/s1/80/da39a3ee5e"),
+						Action: routeCluster("default/s1/80/b664a94e69a45e3bac25"),
 						TypedPerFilterConfig: map[string]*anypb.Any{
 							envoy_v3.JWTAuthnFilterName: protobuf.MustMarshalAny(&envoy_filter_http_jwt_authn_v3.PerRouteConfig{
 								RequirementSpecifier: &envoy_filter_http_jwt_authn_v3.PerRouteConfig_RequirementName{RequirementName: "provider-1"},
@@ -777,7 +777,7 @@ func TestJWTVerification(t *testing.T) {
 											HttpUri: &envoy_config_core_v3.HttpUri{
 												Uri: "https://jwt.example.com/jwks.json",
 												HttpUpstreamType: &envoy_config_core_v3.HttpUri_Cluster{
-													Cluster: "dnsname/https/jwt.example.com/443/62f2fd0c5a55f640f78f",
+													Cluster: "dnsname/https/jwt.example.com/443/fc90fd81a35603722ffa",
 												},
 												Timeout: durationpb.New(7 * time.Second),
 											},
@@ -799,11 +799,11 @@ func TestJWTVerification(t *testing.T) {
 				SocketOptions: envoy_v3.NewSocketOptions().TCPKeepalive().Build(),
 			},
 		),
-	}).Request(clusterType, "dnsname/https/jwt.example.com/443/62f2fd0c5a55f640f78f").Equals(&envoy_service_discovery_v3.DiscoveryResponse{
+	}).Request(clusterType, "dnsname/https/jwt.example.com/443/fc90fd81a35603722ffa").Equals(&envoy_service_discovery_v3.DiscoveryResponse{
 		TypeUrl: clusterType,
 		Resources: resources(t,
 			&envoy_config_cluster_v3.Cluster{
-				Name:        "dnsname/https/jwt.example.com/443/62f2fd0c5a55f640f78f",
+				Name:        "dnsname/https/jwt.example.com/443/fc90fd81a35603722ffa",
 				AltStatName: "dnsname_https_jwt_example_com_443",
 				ClusterDiscoveryType: &envoy_config_cluster_v3.Cluster_Type{
 					Type: envoy_config_cluster_v3.Cluster_STRICT_DNS,
@@ -813,7 +813,7 @@ func TestJWTVerification(t *testing.T) {
 				},
 				ConnectTimeout: durationpb.New(2 * time.Second),
 				LoadAssignment: &envoy_config_endpoint_v3.ClusterLoadAssignment{
-					ClusterName: "dnsname/https/jwt.example.com/443/62f2fd0c5a55f640f78f",
+					ClusterName: "dnsname/https/jwt.example.com/443/fc90fd81a35603722ffa",
 					Endpoints: []*envoy_config_endpoint_v3.LocalityLbEndpoints{
 						{
 							LbEndpoints: []*envoy_config_endpoint_v3.LbEndpoint{
@@ -877,7 +877,7 @@ func TestJWTVerification(t *testing.T) {
 				envoy_v3.VirtualHost("jwt.example.com",
 					&envoy_config_route_v3.Route{
 						Match:  routePrefix("/"),
-						Action: routeCluster("default/s1/80/da39a3ee5e"),
+						Action: routeCluster("default/s1/80/b664a94e69a45e3bac25"),
 						TypedPerFilterConfig: map[string]*anypb.Any{
 							envoy_v3.JWTAuthnFilterName: protobuf.MustMarshalAny(&envoy_filter_http_jwt_authn_v3.PerRouteConfig{
 								RequirementSpecifier: &envoy_filter_http_jwt_authn_v3.PerRouteConfig_RequirementName{RequirementName: "provider-1"},
@@ -1023,7 +1023,7 @@ func TestJWTVerification(t *testing.T) {
 				envoy_v3.VirtualHost("jwt.example.com",
 					&envoy_config_route_v3.Route{
 						Match:  routePrefix("/"),
-						Action: routeCluster("default/s1/80/da39a3ee5e"),
+						Action: routeCluster("default/s1/80/b664a94e69a45e3bac25"),
 						TypedPerFilterConfig: map[string]*anypb.Any{
 							envoy_v3.JWTAuthnFilterName: protobuf.MustMarshalAny(&envoy_filter_http_jwt_authn_v3.PerRouteConfig{
 								RequirementSpecifier: &envoy_filter_http_jwt_authn_v3.PerRouteConfig_RequirementName{RequirementName: "provider-1"},
@@ -1169,7 +1169,7 @@ func TestJWTVerification(t *testing.T) {
 				envoy_v3.VirtualHost("jwt.example.com",
 					&envoy_config_route_v3.Route{
 						Match:  routePrefix("/"),
-						Action: routeCluster("default/s1/80/da39a3ee5e"),
+						Action: routeCluster("default/s1/80/b664a94e69a45e3bac25"),
 						TypedPerFilterConfig: map[string]*anypb.Any{
 							envoy_v3.JWTAuthnFilterName: protobuf.MustMarshalAny(&envoy_filter_http_jwt_authn_v3.PerRouteConfig{
 								RequirementSpecifier: &envoy_filter_http_jwt_authn_v3.PerRouteConfig_RequirementName{RequirementName: "provider-1"},
@@ -1384,7 +1384,7 @@ func TestJWTVerification_Inclusion(t *testing.T) {
 				envoy_v3.VirtualHost("jwt.example.com",
 					&envoy_config_route_v3.Route{
 						Match:  routePrefix("/"),
-						Action: routeCluster("default/s1/80/da39a3ee5e"),
+						Action: routeCluster("default/s1/80/b664a94e69a45e3bac25"),
 						TypedPerFilterConfig: map[string]*anypb.Any{
 							envoy_v3.JWTAuthnFilterName: protobuf.MustMarshalAny(&envoy_filter_http_jwt_authn_v3.PerRouteConfig{
 								RequirementSpecifier: &envoy_filter_http_jwt_authn_v3.PerRouteConfig_RequirementName{RequirementName: "provider-1"},
@@ -1498,11 +1498,11 @@ func TestJWTVerification_Inclusion(t *testing.T) {
 				envoy_v3.VirtualHost("jwt.example.com",
 					&envoy_config_route_v3.Route{
 						Match:  routePrefix("/css"),
-						Action: routeCluster("default/s1/80/da39a3ee5e"),
+						Action: routeCluster("default/s1/80/b664a94e69a45e3bac25"),
 					},
 					&envoy_config_route_v3.Route{
 						Match:  routePrefix("/"),
-						Action: routeCluster("default/s1/80/da39a3ee5e"),
+						Action: routeCluster("default/s1/80/b664a94e69a45e3bac25"),
 						TypedPerFilterConfig: map[string]*anypb.Any{
 							envoy_v3.JWTAuthnFilterName: protobuf.MustMarshalAny(&envoy_filter_http_jwt_authn_v3.PerRouteConfig{
 								RequirementSpecifier: &envoy_filter_http_jwt_authn_v3.PerRouteConfig_RequirementName{RequirementName: "provider-1"},
@@ -1616,11 +1616,11 @@ func TestJWTVerification_Inclusion(t *testing.T) {
 				envoy_v3.VirtualHost("jwt.example.com",
 					&envoy_config_route_v3.Route{
 						Match:  routePrefix("/css"),
-						Action: routeCluster("default/s1/80/da39a3ee5e"),
+						Action: routeCluster("default/s1/80/b664a94e69a45e3bac25"),
 					},
 					&envoy_config_route_v3.Route{
 						Match:  routePrefix("/"),
-						Action: routeCluster("default/s1/80/da39a3ee5e"),
+						Action: routeCluster("default/s1/80/b664a94e69a45e3bac25"),
 						TypedPerFilterConfig: map[string]*anypb.Any{
 							envoy_v3.JWTAuthnFilterName: protobuf.MustMarshalAny(&envoy_filter_http_jwt_authn_v3.PerRouteConfig{
 								RequirementSpecifier: &envoy_filter_http_jwt_authn_v3.PerRouteConfig_RequirementName{RequirementName: "provider-1"},
@@ -1756,7 +1756,7 @@ func TestJWTVerification_Inclusion(t *testing.T) {
 				envoy_v3.VirtualHost("jwt.example.com",
 					&envoy_config_route_v3.Route{
 						Match:  routePrefix("/"),
-						Action: routeCluster("default/s1/80/da39a3ee5e"),
+						Action: routeCluster("default/s1/80/b664a94e69a45e3bac25"),
 						TypedPerFilterConfig: map[string]*anypb.Any{
 							envoy_v3.JWTAuthnFilterName: protobuf.MustMarshalAny(&envoy_filter_http_jwt_authn_v3.PerRouteConfig{
 								RequirementSpecifier: &envoy_filter_http_jwt_authn_v3.PerRouteConfig_RequirementName{RequirementName: "provider-2"},

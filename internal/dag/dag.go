@@ -1352,7 +1352,7 @@ type SlowStartConfig struct {
 }
 
 func (s *SlowStartConfig) String() string {
-	return fmt.Sprintf("%s%f%d", s.Window.String(), s.Aggression, s.MinWeightPercent)
+	return fmt.Sprintf("%s %g %d", s.Window, s.Aggression, s.MinWeightPercent)
 }
 
 // UpstreamTLS holds the TLS configuration for upstream connections
