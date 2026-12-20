@@ -494,3 +494,64 @@ func TestSanitizeECDHCurves(t *testing.T) {
 		})
 	}
 }
+
+func TestContourConfigurationSpecValidatePorts(t *testing.T) {
+	testCases := map[string]struct {
+		spec    contour_v1alpha1.ContourConfigurationSpec
+		wantErr string
+	}{
+		"negative health port": {
+			spec: contour_v1alpha1.ContourConfigurationSpec{
+				Health: &contour_v1alpha1.HealthConfig{Address: "0.0.0.0", Port: -1},
+			},
+			wantErr: "health.port",
+		},
+		"xds port too large": {
+			spec: contour_v1alpha1.ContourConfigurationSpec{
+				XDSServer: &contour_v1alpha1.XDSServerConfig{Address: "0.0.0.0", Port: 65536},
+			},
+			wantErr: "xdsServer.port",
+		},
+		"negative envoy admin port": {
+			spec: contour_v1alpha1.ContourConfigurationSpec{
+				Envoy: &contour_v1alpha1.EnvoyConfig{
+					Network: &contour_v1alpha1.NetworkParameters{EnvoyAdminPort: ptr.To(-9001)},
+				},
+			},
+			wantErr: "envoy.network.adminPort",
+		},
+		"envoy https listener port too large": {
+			spec: contour_v1alpha1.ContourConfigurationSpec{
+				Envoy: &contour_v1alpha1.EnvoyConfig{
+					HTTPSListener: &contour_v1alpha1.EnvoyListener{Address: "0.0.0.0", Port: 70000},
+				},
+			},
+			wantErr: "envoy.https.port",
+		},
+		"zero ports are unset and valid": {
+			spec: contour_v1alpha1.ContourConfigurationSpec{
+				Health: &contour_v1alpha1.HealthConfig{Address: "0.0.0.0", Port: 0},
+				Envoy: &contour_v1alpha1.EnvoyConfig{
+					Network: &contour_v1alpha1.NetworkParameters{EnvoyAdminPort: ptr.To(0)},
+				},
+			},
+		},
+		"boundary ports are valid": {
+			spec: contour_v1alpha1.ContourConfigurationSpec{
+				Health:  &contour_v1alpha1.HealthConfig{Address: "0.0.0.0", Port: 65535},
+				Metrics: &contour_v1alpha1.MetricsConfig{Address: "0.0.0.0", Port: 1},
+			},
+		},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			err := tc.spec.Validate()
+			if tc.wantErr == "" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, tc.wantErr)
+			}
+		})
+	}
+}

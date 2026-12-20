@@ -27,6 +27,25 @@ var featureFlagsMap = map[string]struct{}{}
 // Validate configuration that is not already covered by CRD validation.
 func (c *ContourConfigurationSpec) Validate() error {
 	// Validation of root configuration fields.
+	var ports []portField
+	if c.XDSServer != nil {
+		ports = append(ports, portField{"xdsServer.port", c.XDSServer.Port})
+	}
+	if c.Debug != nil {
+		ports = append(ports, portField{"debug.port", c.Debug.Port})
+	}
+	if c.Health != nil {
+		ports = append(ports, portField{"health.port", c.Health.Port})
+	}
+	if c.Metrics != nil {
+		ports = append(ports, portField{"metrics.port", c.Metrics.Port})
+	}
+	for _, p := range ports {
+		if err := validatePort(p.name, p.port); err != nil {
+			return fmt.Errorf("invalid contour configuration: %v", err)
+		}
+	}
+
 	if err := endpointsInConfict(c.Health, c.Metrics); err != nil {
 		return fmt.Errorf("invalid contour configuration: %v", err)
 	}
@@ -119,6 +138,31 @@ func (d ClusterDNSFamilyType) Validate() error {
 
 // Validate configuration that cannot be handled with CRD validation.
 func (e *EnvoyConfig) Validate() error {
+	var ports []portField
+	if e.HTTPListener != nil {
+		ports = append(ports, portField{"envoy.http.port", e.HTTPListener.Port})
+	}
+	if e.HTTPSListener != nil {
+		ports = append(ports, portField{"envoy.https.port", e.HTTPSListener.Port})
+	}
+	if e.Health != nil {
+		ports = append(ports, portField{"envoy.health.port", e.Health.Port})
+	}
+	if e.Metrics != nil {
+		ports = append(ports, portField{"envoy.metrics.port", e.Metrics.Port})
+	}
+	if e.OMEnforcedHealth != nil {
+		ports = append(ports, portField{"envoy.omEnforcedHealth.port", e.OMEnforcedHealth.Port})
+	}
+	if e.Network != nil && e.Network.EnvoyAdminPort != nil {
+		ports = append(ports, portField{"envoy.network.adminPort", *e.Network.EnvoyAdminPort})
+	}
+	for _, p := range ports {
+		if err := validatePort(p.name, p.port); err != nil {
+			return fmt.Errorf("invalid envoy configuration: %v", err)
+		}
+	}
+
 	if err := endpointsInConfict(e.Health, e.Metrics); err != nil {
 		return fmt.Errorf("invalid envoy configuration: %v", err)
 	}
@@ -395,6 +439,22 @@ func (e *EnvoyLogging) AccessLogFormatterExtensions() []string {
 	}
 
 	return extensions
+}
+
+type portField struct {
+	name string
+	port int
+}
+
+// validatePort reports whether port is in the valid TCP/UDP range.
+// A port of 0 is allowed: it means the field was not set (defaults are
+// applied before serving) or, for the Envoy admin port, that the admin
+// interface is disabled.
+func validatePort(name string, port int) error {
+	if port < 0 || port > 65535 {
+		return fmt.Errorf("invalid %s %d: must be between 1 and 65535", name, port)
+	}
+	return nil
 }
 
 // endpointsInConfict returns error if different protocol are configured to use single port.
