@@ -16,7 +16,7 @@ jobs:
       matrix:
         branch:
         - main
-        - release-1.33
+        - release-1.34
     runs-on: ubuntu-latest
     permissions:
       security-events: write
