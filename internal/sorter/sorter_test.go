@@ -317,6 +317,86 @@ func TestSortRoutesPathMatch(t *testing.T) {
 	shuffleAndCheckSort(t, want)
 }
 
+// TestSortRoutesComparatorAntisymmetric verifies that the route comparator
+// defines a strict weak ordering. When two routes have identical path matches,
+// an equal number of match conditions, and the same priority, their ordering
+// is decided by an element-by-element comparison of the match conditions. That
+// comparison must stop at the first condition that differs, otherwise the
+// comparator can report that both routes sort before each other, which breaks
+// sort.Stable.
+func TestSortRoutesComparatorAntisymmetric(t *testing.T) {
+	// Each route's conditions are already sorted (as they are before the
+	// route sort runs), but they "cross": one route's leading condition
+	// sorts first while its trailing condition sorts later. A correct
+	// comparator decides on the first differing condition only, so in each
+	// case "first" (with "header-a"/"param-a" leading) must sort before
+	// "second".
+	headerFirst := &dag.Route{
+		PathMatchCondition: matchExact("/path"),
+		HeaderMatchConditions: []dag.HeaderMatchCondition{
+			exactHeader("header-a", "value"),
+			exactHeader("header-d", "value"),
+		},
+	}
+	headerSecond := &dag.Route{
+		PathMatchCondition: matchExact("/path"),
+		HeaderMatchConditions: []dag.HeaderMatchCondition{
+			exactHeader("header-b", "value"),
+			exactHeader("header-c", "value"),
+		},
+	}
+
+	queryFirst := &dag.Route{
+		PathMatchCondition: matchExact("/path"),
+		QueryParamMatchConditions: []dag.QueryParamMatchCondition{
+			exactQueryParam("param-a", "value"),
+			exactQueryParam("param-d", "value"),
+		},
+	}
+	querySecond := &dag.Route{
+		PathMatchCondition: matchExact("/path"),
+		QueryParamMatchConditions: []dag.QueryParamMatchCondition{
+			exactQueryParam("param-b", "value"),
+			exactQueryParam("param-c", "value"),
+		},
+	}
+
+	// Identical header conditions, so the query param loop has to run after
+	// the header loop finds every condition equal.
+	sameHeaders := []dag.HeaderMatchCondition{
+		exactHeader("header-a", "value"),
+		exactHeader("header-b", "value"),
+	}
+	fallthroughFirst := &dag.Route{
+		PathMatchCondition:        matchExact("/path"),
+		HeaderMatchConditions:     sameHeaders,
+		QueryParamMatchConditions: queryFirst.QueryParamMatchConditions,
+	}
+	fallthroughSecond := &dag.Route{
+		PathMatchCondition:        matchExact("/path"),
+		HeaderMatchConditions:     sameHeaders,
+		QueryParamMatchConditions: querySecond.QueryParamMatchConditions,
+	}
+
+	cases := map[string]struct {
+		first, second *dag.Route
+	}{
+		"header match conditions":                 {first: headerFirst, second: headerSecond},
+		"query param match conditions":            {first: queryFirst, second: querySecond},
+		"query params after equal header matches": {first: fallthroughFirst, second: fallthroughSecond},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			s := routeSorter([]*dag.Route{tc.first, tc.second})
+			assert.True(t, s.Less(0, 1), "first route must sort before second")
+			assert.False(t, s.Less(1, 0), "second route must not sort before first")
+
+			shuffleAndCheckSort(t, []*dag.Route{tc.first, tc.second})
+		})
+	}
+}
+
 func TestSortRoutesMethod(t *testing.T) {
 	want := []*dag.Route{
 		{
