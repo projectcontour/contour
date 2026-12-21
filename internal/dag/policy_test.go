@@ -1616,15 +1616,93 @@ func TestHeadersPolicyRoute(t *testing.T) {
 			},
 		},
 		{
-			name: "host rewrite allowed, by header. invalid",
+			name: "host rewrite with terminal root dot allowed",
+			policy: &contour_v1.HeadersPolicy{
+				Set: []contour_v1.HeaderValue{{Name: "Host", Value: "example.com."}},
+			},
+			allowRewrite: true,
+			expected:     &HeadersPolicy{HostRewrite: "example.com."},
+		},
+		{
+			name: "host rewrite with terminal root dot and port allowed",
+			policy: &contour_v1.HeadersPolicy{
+				Set: []contour_v1.HeaderValue{{Name: "Host", Value: "example.com.:8080"}},
+			},
+			allowRewrite: true,
+			expected:     &HeadersPolicy{HostRewrite: "example.com.:8080"},
+		},
+		{
+			name: "host rewrite repeated terminal dots rejected",
+			policy: &contour_v1.HeadersPolicy{
+				Set: []contour_v1.HeaderValue{{Name: "Host", Value: "example.com.."}},
+			},
+			allowRewrite: true,
+			expectedErr:  fmt.Errorf(`invalid host rewrite "example.com..": [a lowercase RFC 1123 subdomain must consist of lower case alphanumeric characters, '-' or '.', and must start and end with an alphanumeric character (e.g. 'example.com', regex used for validation is '[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*')]`),
+		},
+		{
+			name: "host rewrite invalid port",
+			policy: &contour_v1.HeadersPolicy{
+				Set: []contour_v1.HeaderValue{{Name: "Host", Value: "example.com:abc"}},
+			},
+			allowRewrite: true,
+			expectedErr:  fmt.Errorf(`invalid host rewrite "example.com:abc": invalid port "abc"`),
+		},
+		{
+			name: "host rewrite malformed IPv6 brackets",
+			policy: &contour_v1.HeadersPolicy{
+				Set: []contour_v1.HeaderValue{{Name: "Host", Value: "[::1"}},
+			},
+			allowRewrite: true,
+			expectedErr:  fmt.Errorf(`invalid host rewrite "[::1": invalid IPv6 literal`),
+		},
+		{
+			name: "host rewrite valid IPv6 literal with port",
+			policy: &contour_v1.HeadersPolicy{
+				Set: []contour_v1.HeaderValue{{Name: "Host", Value: "[::1]:8080"}},
+			},
+			allowRewrite: true,
+			expected:     &HeadersPolicy{HostRewrite: "[::1]:8080"},
+		},
+		{
+			name: "host rewrite unbracketed IPv6 literal rejected",
+			policy: &contour_v1.HeadersPolicy{
+				Set: []contour_v1.HeaderValue{{Name: "Host", Value: "::1"}},
+			},
+			allowRewrite: true,
+			expectedErr:  fmt.Errorf(`invalid host rewrite "::1": invalid IPv6 literal`),
+		},
+		{
+			name: "host rewrite bracketed hostname with port invalid",
+			policy: &contour_v1.HeadersPolicy{
+				Set: []contour_v1.HeaderValue{{Name: "Host", Value: "[example.com]:8080"}},
+			},
+			allowRewrite: true,
+			expectedErr:  fmt.Errorf(`invalid host rewrite "[example.com]:8080": invalid IPv6 literal`),
+		},
+		{
+			name: "host rewrite bracketed IPv4 with port invalid",
+			policy: &contour_v1.HeadersPolicy{
+				Set: []contour_v1.HeaderValue{{Name: "Host", Value: "[1.2.3.4]:8080"}},
+			},
+			allowRewrite: true,
+			expectedErr:  fmt.Errorf(`invalid host rewrite "[1.2.3.4]:8080": invalid IPv6 literal`),
+		},
+		{
+			name: "host rewrite invalid literal",
 			policy: &contour_v1.HeadersPolicy{
 				Set: []contour_v1.HeaderValue{{Name: "Host", Value: "%REQ (Test"}},
 			},
 			allowRewrite: true,
+			expectedErr:  fmt.Errorf(`invalid host rewrite "%%REQ (Test": [a lowercase RFC 1123 subdomain must consist of lower case alphanumeric characters, '-' or '.', and must start and end with an alphanumeric character (e.g. 'example.com', regex used for validation is '[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*')]`),
+		},
+		{
+			name: "host rewrite with port allowed",
+			policy: &contour_v1.HeadersPolicy{
+				Set: []contour_v1.HeaderValue{{Name: "Host", Value: "example.com:8080"}},
+			},
+			allowRewrite: true,
 			expected: &HeadersPolicy{
-				HostRewrite:       "%REQ (Test",
-				HostRewriteHeader: "",
-				Remove:            nil,
+				HostRewrite: "example.com:8080",
 			},
 		},
 		{
@@ -1725,4 +1803,11 @@ func TestHeadersPolicyRoute(t *testing.T) {
 			assert.Equal(t, tc.expectedErr, err)
 		})
 	}
+}
+
+func TestValidateHostRewriteBounds(t *testing.T) {
+	assert.NoError(t, validateHostRewrite("K.example.com"))
+	assert.NoError(t, validateHostRewrite(strings.Repeat("a", 63)+".com"))
+	assert.Error(t, validateHostRewrite(strings.Repeat("a", 64)+".com"))
+	assert.Error(t, validateHostRewrite("K.example.com"))
 }
