@@ -197,6 +197,18 @@ const (
 type AccessLogJSONFields []string
 
 func (a AccessLogJSONFields) Validate() error {
+	seen := make(map[string]struct{}, len(a))
+	for _, field := range a {
+		key, _, _ := strings.Cut(field, "=")
+		if strings.TrimSpace(key) == "" {
+			return fmt.Errorf("invalid JSON log field name %q", key)
+		}
+		if _, ok := seen[key]; ok {
+			return fmt.Errorf("duplicate JSON log field name %q", key)
+		}
+		seen[key] = struct{}{}
+	}
+
 	for key, val := range a.AsFieldMap() {
 		if val == "" {
 			return fmt.Errorf("invalid JSON log field name %s", key)

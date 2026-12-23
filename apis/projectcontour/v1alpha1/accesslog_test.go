@@ -57,6 +57,9 @@ func TestValidateAccessLogJSONFields(t *testing.T) {
 		{"invalid=%REQ_WITHOUT_QUERY%"},
 		{"invalid=%ENVIRONMENT%"},
 		{"@timestamp", "invalid=%START_TIME(%s.%6f):10%"},
+		{"=%PROTOCOL%"},
+		{"method=%REQ(:METHOD)%", "method=%REQ(:PATH)%"},
+		{"method", "method=%REQ(:PATH)%"},
 	}
 
 	for _, c := range errorCases {
