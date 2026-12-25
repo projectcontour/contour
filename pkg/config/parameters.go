@@ -363,8 +363,12 @@ func (t TimeoutParameters) Validate() error {
 	// ConnectTimeout is normally implicitly set to 2s in Defaults().
 	// ConnectTimeout cannot be "infinite" so use time.ParseDuration() directly instead of v().
 	if t.ConnectTimeout != "" {
-		if _, err := time.ParseDuration(t.ConnectTimeout); err != nil {
+		d, err := time.ParseDuration(t.ConnectTimeout)
+		if err != nil {
 			return fmt.Errorf("connect timeout %q: %w", t.ConnectTimeout, err)
+		}
+		if d < 0 {
+			return fmt.Errorf("connect timeout %q: duration must not be negative", t.ConnectTimeout)
 		}
 	}
 
