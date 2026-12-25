@@ -216,6 +216,12 @@ func ParseTimeoutPolicy(timeoutParameters *contour_v1alpha1.TimeoutParameters) (
 		if err != nil {
 			return Timeouts{}, fmt.Errorf("failed to parse connect timeout: %s", err)
 		}
+		// A negative value would be silently dropped when building the
+		// Envoy cluster (only positive values override the 2s default),
+		// so reject it here like timeout.Parse does for the other timeouts.
+		if timeouts.ConnectTimeout < 0 {
+			return Timeouts{}, fmt.Errorf("failed to parse connect timeout: duration must not be negative")
+		}
 	}
 
 	return timeouts, nil

@@ -337,6 +337,12 @@ func TestParseTimeoutPolicy(t *testing.T) {
 			},
 			errorMsg: "failed to parse connect timeout",
 		},
+		"connect timeout negative": {
+			config: &contour_v1alpha1.TimeoutParameters{
+				ConnectTimeout: ptr.To("-5s"),
+			},
+			errorMsg: "failed to parse connect timeout",
+		},
 	}
 
 	for name, tc := range testCases {

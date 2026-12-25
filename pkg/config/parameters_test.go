@@ -233,6 +233,7 @@ func TestValidateTimeoutParams(t *testing.T) {
 	require.Error(t, TimeoutParameters{DelayedCloseTimeout: "bebop"}.Validate())
 	require.Error(t, TimeoutParameters{ConnectionShutdownGracePeriod: "bong"}.Validate())
 	require.Error(t, TimeoutParameters{ConnectTimeout: "infinite"}.Validate())
+	require.Error(t, TimeoutParameters{ConnectTimeout: "-5s"}.Validate())
 }
 
 func TestTLSParametersValidation(t *testing.T) {
