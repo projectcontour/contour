@@ -846,6 +846,23 @@ func TestValidateHeaderMatchConditions(t *testing.T) {
 			},
 			wantErr: true,
 		},
+		"'notexact' with ignoreCase and 'exact' for the same header and value are invalid": {
+			matchconditions: []contour_v1.MatchCondition{
+				{
+					Header: &contour_v1.HeaderMatchCondition{
+						Name:       "x-header",
+						NotExact:   "abc",
+						IgnoreCase: true,
+					},
+				}, {
+					Header: &contour_v1.HeaderMatchCondition{
+						Name:  "x-header",
+						Exact: "abc",
+					},
+				},
+			},
+			wantErr: true,
+		},
 		"'notexact' with treatMissingAsEmpty and 'exact' for the same header with different values are valid": {
 			matchconditions: []contour_v1.MatchCondition{
 				{
@@ -924,6 +941,23 @@ func TestValidateHeaderMatchConditions(t *testing.T) {
 					Header: &contour_v1.HeaderMatchCondition{
 						Name:        "x-header",
 						NotContains: "abc",
+					},
+				},
+			},
+			wantErr: true,
+		},
+		"'notcontains' with ignoreCase and 'contains' for the same header and value are invalid": {
+			matchconditions: []contour_v1.MatchCondition{
+				{
+					Header: &contour_v1.HeaderMatchCondition{
+						Name:        "x-header",
+						NotContains: "abc",
+						IgnoreCase:  true,
+					},
+				}, {
+					Header: &contour_v1.HeaderMatchCondition{
+						Name:     "x-header",
+						Contains: "abc",
 					},
 				},
 			},
