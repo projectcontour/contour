@@ -380,6 +380,10 @@ func headerMatchConditionsValid(conditions []contour_v1.MatchCondition) error {
 		key := *v.Header
 		// use the lower-cased header name so comparisons are case-insensitive
 		key.Name = headerName
+		// Lookups only set the header name and the opposite match value.
+		// Clear flags so they cannot hide a contradictory pair.
+		key.IgnoreCase = false
+		key.TreatMissingAsEmpty = false
 		seenMatchConditions[key] = true
 	}
 
