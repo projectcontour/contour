@@ -338,6 +338,53 @@ func TestSlowStart(t *testing.T) {
 			},
 			wantErr: true,
 		},
+		"zero window": {
+			input: &contour_v1.SlowStartPolicy{
+				Window: "0s",
+			},
+			wantErr: true,
+		},
+		"negative window": {
+			input: &contour_v1.SlowStartPolicy{
+				Window: "-10s",
+			},
+			wantErr: true,
+		},
+		"zero aggression": {
+			input: &contour_v1.SlowStartPolicy{
+				Window:     "10s",
+				Aggression: "0",
+			},
+			wantErr: true,
+		},
+		"negative aggression": {
+			input: &contour_v1.SlowStartPolicy{
+				Window:     "10s",
+				Aggression: "-1.5",
+			},
+			wantErr: true,
+		},
+		"NaN aggression": {
+			input: &contour_v1.SlowStartPolicy{
+				Window:     "10s",
+				Aggression: "NaN",
+			},
+			wantErr: true,
+		},
+		"Inf aggression": {
+			input: &contour_v1.SlowStartPolicy{
+				Window:     "10s",
+				Aggression: "Inf",
+			},
+			wantErr: true,
+		},
+		"min weight percent over 100": {
+			input: &contour_v1.SlowStartPolicy{
+				Window:               "10s",
+				MinimumWeightPercent: 101,
+			},
+			wantErr: true,
+		},
 	}
 
 	for name, tc := range tests {

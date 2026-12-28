@@ -2180,6 +2180,9 @@ func slowStartConfig(slowStart *contour_v1.SlowStartPolicy) (*SlowStartConfig, e
 	if err != nil {
 		return nil, fmt.Errorf("error parsing window: %s", err)
 	}
+	if window <= 0 {
+		return nil, fmt.Errorf("invalid window %q: must be greater than 0", slowStart.Window)
+	}
 
 	aggression := float64(1.0)
 	if slowStart.Aggression != "" {
@@ -2187,6 +2190,15 @@ func slowStartConfig(slowStart *contour_v1.SlowStartPolicy) (*SlowStartConfig, e
 		if err != nil {
 			return nil, fmt.Errorf("error parsing aggression: \"%s\" is not a decimal number", slowStart.Aggression)
 		}
+		// Envoy documents that aggression must be greater than 0.0; the
+		// ramp-up formula divides by it.
+		if aggression <= 0 || math.IsNaN(aggression) || math.IsInf(aggression, 0) {
+			return nil, fmt.Errorf("invalid aggression %q: must be greater than 0", slowStart.Aggression)
+		}
+	}
+
+	if slowStart.MinimumWeightPercent > 100 {
+		return nil, fmt.Errorf("invalid minWeightPercent %d: must be in the range [0, 100]", slowStart.MinimumWeightPercent)
 	}
 
 	return &SlowStartConfig{
