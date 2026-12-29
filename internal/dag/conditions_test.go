@@ -254,6 +254,44 @@ func TestPathMatchCondition(t *testing.T) {
 			}},
 			want: &RegexMatchCondition{Regex: "/x|.*"},
 		},
+		"regex with repeated slashes": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Regex: "/a//b",
+			}},
+			want: &RegexMatchCondition{Regex: "/a//b"},
+		},
+		"regex with quantified repeated slash under include prefix": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Prefix: "/team",
+			}, {
+				Regex: "/x//+y",
+			}},
+			want: &RegexMatchCondition{Regex: "/team(?:/x//+y)"},
+		},
+		"regex with optional second leading slash stays in include prefix": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Prefix: "/a",
+			}, {
+				Regex: "//*b",
+			}},
+			want: &RegexMatchCondition{Regex: "/a(?://*b)"},
+		},
+		"regex with repeated slashes under include prefix /": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Prefix: "/",
+			}, {
+				Regex: "//x",
+			}},
+			want: &RegexMatchCondition{Regex: "//x"},
+		},
+		"only include prefix slashes are collapsed": {
+			matchconditions: []contour_v1.MatchCondition{{
+				Prefix: "/a//b/",
+			}, {
+				Regex: "/x//y",
+			}},
+			want: &RegexMatchCondition{Regex: "/a/b(?:/x//y)"},
+		},
 		"header condition": {
 			matchconditions: []contour_v1.MatchCondition{{
 				Header: new(contour_v1.HeaderMatchCondition),
