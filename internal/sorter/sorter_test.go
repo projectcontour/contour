@@ -543,6 +543,74 @@ func TestSortRoutesQueryParams(t *testing.T) {
 	shuffleAndCheckSort(t, want)
 }
 
+func TestSortRoutesCrossingHeaderValues(t *testing.T) {
+	route := func(xA, xB string) *dag.Route {
+		return &dag.Route{
+			PathMatchCondition: matchExact("/"),
+			HeaderMatchConditions: []dag.HeaderMatchCondition{
+				exactHeader("x-a", xA),
+				exactHeader("x-b", xB),
+			},
+		}
+	}
+
+	// The header values cross: the first header sorts routeA before
+	// routeB, while the second header would sort routeB first. The
+	// comparison must be decided by the first differing header, so
+	// Less must be antisymmetric.
+	sorter := routeSorter{route("1", "9"), route("2", "3")}
+	assert.True(t, sorter.Less(0, 1))
+	assert.False(t, sorter.Less(1, 0))
+
+	// Sorting any rotation of these routes must produce the same
+	// deterministic order.
+	want := []*dag.Route{
+		route("1", "9"),
+		route("2", "3"),
+		route("3", "2"),
+		route("9", "1"),
+	}
+	for i := range want {
+		have := append(append([]*dag.Route{}, want[i:]...), want[:i]...)
+		sort.Stable(For(have))
+		assert.Equal(t, want, have)
+	}
+}
+
+func TestSortRoutesCrossingQueryParamValues(t *testing.T) {
+	route := func(qA, qB string) *dag.Route {
+		return &dag.Route{
+			PathMatchCondition: matchExact("/"),
+			QueryParamMatchConditions: []dag.QueryParamMatchCondition{
+				exactQueryParam("qa", qA),
+				exactQueryParam("qb", qB),
+			},
+		}
+	}
+
+	// The query parameter values cross: the first query parameter sorts
+	// routeA before routeB, while the second would sort routeB first.
+	// The comparison must be decided by the first differing query
+	// parameter, so Less must be antisymmetric.
+	sorter := routeSorter{route("1", "9"), route("2", "3")}
+	assert.True(t, sorter.Less(0, 1))
+	assert.False(t, sorter.Less(1, 0))
+
+	// Sorting any rotation of these routes must produce the same
+	// deterministic order.
+	want := []*dag.Route{
+		route("1", "9"),
+		route("2", "3"),
+		route("3", "2"),
+		route("9", "1"),
+	}
+	for i := range want {
+		have := append(append([]*dag.Route{}, want[i:]...), want[:i]...)
+		sort.Stable(For(have))
+		assert.Equal(t, want, have)
+	}
+}
+
 func TestSortSecrets(t *testing.T) {
 	want := []*envoy_transport_socket_tls_v3.Secret{
 		{Name: "first"},
