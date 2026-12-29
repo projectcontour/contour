@@ -1,0 +1,1 @@
+Routes whose header or query parameter match conditions carry the same names with crossing values are now ordered deterministically by the first differing condition, instead of the emitted route order depending on the input order.
