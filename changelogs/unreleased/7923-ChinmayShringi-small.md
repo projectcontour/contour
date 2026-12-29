@@ -1,0 +1,1 @@
+Keep repeated slashes in `regex` path conditions of HTTPProxy as written. Previously they were collapsed to a single slash, which changed what the regex matched. With the default `disableMergeSlashes: false`, Envoy strips duplicate slashes from request paths, so a regex that requires `//` does not match any request.

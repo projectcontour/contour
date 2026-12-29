@@ -38,6 +38,7 @@ func mergePathMatchConditions(conds []contour_v1.MatchCondition) (MatchCondition
 		}
 	}
 
+	duplicateSlashes := regexp.MustCompile(`//+`)
 	mergedPath := ""
 	includePrefix := ""
 	for _, cond := range conds {
@@ -46,7 +47,7 @@ func mergePathMatchConditions(conds []contour_v1.MatchCondition) (MatchCondition
 			if isRegex {
 				// Drop trailing "/" from prefix so the child regex's leading "/" is not doubled when wrapped in a non-capturing group.
 				// "/team-a/" + "/x" -> "/team-a(?:/x)".
-				trimmed := strings.TrimRight(cond.Prefix, "/")
+				trimmed := duplicateSlashes.ReplaceAllString(strings.TrimRight(cond.Prefix, "/"), `/`)
 				mergedPath += regexp.QuoteMeta(trimmed)
 				includePrefix += trimmed
 			} else {
@@ -66,8 +67,10 @@ func mergePathMatchConditions(conds []contour_v1.MatchCondition) (MatchCondition
 		}
 	}
 
-	re := regexp.MustCompile(`//+`)
-	mergedPath = re.ReplaceAllString(mergedPath, `/`)
+	// Collapse duplicate slashes in literal paths only, doing so in a regex would change what it matches.
+	if !isRegex {
+		mergedPath = duplicateSlashes.ReplaceAllString(mergedPath, `/`)
+	}
 
 	// After the merge operation is done, if the string is still empty, then
 	// we need to set the prefix to /.
@@ -91,7 +94,7 @@ func mergePathMatchConditions(conds []contour_v1.MatchCondition) (MatchCondition
 		}
 		// Every match must continue with "/" after the include prefix, otherwise the regex leaves the prefix's
 		// path segment, e.g. "/team-a" + "/?b/.*" -> "/team-a(?:/?b/.*)" matches "/team-ab/...".
-		if includePrefix = re.ReplaceAllString(includePrefix, `/`); includePrefix != "" {
+		if includePrefix != "" {
 			if literal, _ := regexp.MustCompile(mergedPath).LiteralPrefix(); !strings.HasPrefix(literal, includePrefix+"/") {
 				return nil, errors.New("regex can match paths outside the include prefix")
 			}
