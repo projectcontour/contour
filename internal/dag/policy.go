@@ -309,7 +309,12 @@ func headersPolicyGatewayAPI(hf *gatewayapi_v1.HTTPHeaderFilter, headerPolicyTyp
 				errlist = append(errlist, fmt.Errorf("invalid %s header %q: %v", op, key, msgs))
 				continue
 			}
-			m[key] = escapeHeaderValue(header.Value, nil)
+			value := escapeHeaderValue(header.Value, nil)
+			if err := validateHeaderValueLength(value); err != nil {
+				errlist = append(errlist, fmt.Errorf("invalid %s header %q: %v", op, key, err))
+				continue
+			}
+			m[key] = value
 		}
 		return m
 	}

@@ -30,6 +30,8 @@ import (
 	contour_v1 "github.com/projectcontour/contour/apis/projectcontour/v1"
 	contour_v1alpha1 "github.com/projectcontour/contour/apis/projectcontour/v1alpha1"
 	"github.com/projectcontour/contour/internal/timeout"
+
+	gatewayapi_v1 "sigs.k8s.io/gateway-api/apis/v1"
 )
 
 func TestRetryPolicyIngress(t *testing.T) {
@@ -1723,6 +1725,49 @@ func TestHeadersPolicyRoute(t *testing.T) {
 			result, err := headersPolicyRoute(tc.policy, tc.allowRewrite, tc.dynHeaders)
 			assert.Equal(t, tc.expected, result)
 			assert.Equal(t, tc.expectedErr, err)
+		})
+	}
+}
+
+func TestHeadersPolicyGatewayAPIHeaderValueLength(t *testing.T) {
+	tests := map[string]struct {
+		value       string
+		wantErr     bool
+		wantSetLen  int
+	}{
+		"value at the limit is accepted": {
+			value:      strings.Repeat("a", 16384),
+			wantSetLen: 16384,
+		},
+		"value over the limit is rejected": {
+			value:   strings.Repeat("a", 16385),
+			wantErr: true,
+		},
+		"value at the limit after escaping is accepted": {
+			value:      strings.Repeat("%", 8192),
+			wantSetLen: 16384,
+		},
+		"value over the limit after escaping is rejected": {
+			value:   strings.Repeat("%", 8193),
+			wantErr: true,
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			hf := &gatewayapi_v1.HTTPHeaderFilter{
+				Set: []gatewayapi_v1.HTTPHeader{{
+					Name:  "X-Test",
+					Value: tc.value,
+				}},
+			}
+			policy, err := headersPolicyGatewayAPI(hf, string(gatewayapi_v1.HTTPRouteFilterRequestHeaderModifier))
+			if tc.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			require.Len(t, policy.Set["X-Test"], tc.wantSetLen)
 		})
 	}
 }
