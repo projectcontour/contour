@@ -611,6 +611,80 @@ func TestSortRoutesCrossingQueryParamValues(t *testing.T) {
 	}
 }
 
+func TestSortRoutesCrossingHeaderNames(t *testing.T) {
+	route := func(first, second dag.HeaderMatchCondition) *dag.Route {
+		return &dag.Route{
+			PathMatchCondition: matchExact("/"),
+			HeaderMatchConditions: []dag.HeaderMatchCondition{
+				first,
+				second,
+			},
+		}
+	}
+
+	// Each route's header conditions are sorted internally, but the header
+	// names cross: routeA's first header ("header-a") sorts before routeB's
+	// first header ("header-b"), while routeA's second header ("header-d")
+	// sorts after routeB's second header ("header-c"). The comparison must
+	// be decided by the first differing header, so Less must be
+	// antisymmetric.
+	routeA := route(exactHeader("header-a", "1"), exactHeader("header-d", "4"))
+	routeB := route(exactHeader("header-b", "2"), exactHeader("header-c", "3"))
+
+	sorter := routeSorter{routeA, routeB}
+	assert.True(t, sorter.Less(0, 1))
+	assert.False(t, sorter.Less(1, 0))
+
+	// Sorting any rotation of these routes must produce the same
+	// deterministic order.
+	want := []*dag.Route{routeA, routeB}
+	for i := range want {
+		have := append(append([]*dag.Route{}, want[i:]...), want[:i]...)
+		sort.Stable(For(have))
+		assert.Equal(t, want, have)
+	}
+}
+
+func TestSortRoutesIdenticalHeadersCrossingQueryParamValues(t *testing.T) {
+	route := func(qA, qB string) *dag.Route {
+		return &dag.Route{
+			PathMatchCondition: matchExact("/"),
+			HeaderMatchConditions: []dag.HeaderMatchCondition{
+				exactHeader("x-a", "1"),
+				exactHeader("x-b", "2"),
+			},
+			QueryParamMatchConditions: []dag.QueryParamMatchCondition{
+				exactQueryParam("qa", qA),
+				exactQueryParam("qb", qB),
+			},
+		}
+	}
+
+	// Both routes have identical header conditions, so the header comparison
+	// finds them equal and the query parameter comparison must decide. The
+	// query parameter values cross: the first query parameter sorts routeA
+	// before routeB, while the second would sort routeB first. The comparison
+	// must be decided by the first differing query parameter, so Less must be
+	// antisymmetric.
+	sorter := routeSorter{route("1", "9"), route("2", "3")}
+	assert.True(t, sorter.Less(0, 1))
+	assert.False(t, sorter.Less(1, 0))
+
+	// Sorting any rotation of these routes must produce the same
+	// deterministic order.
+	want := []*dag.Route{
+		route("1", "9"),
+		route("2", "3"),
+		route("3", "2"),
+		route("9", "1"),
+	}
+	for i := range want {
+		have := append(append([]*dag.Route{}, want[i:]...), want[:i]...)
+		sort.Stable(For(have))
+		assert.Equal(t, want, have)
+	}
+}
+
 func TestSortSecrets(t *testing.T) {
 	want := []*envoy_transport_socket_tls_v3.Secret{
 		{Name: "first"},
