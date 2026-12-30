@@ -265,8 +265,12 @@ func compareRoutesByMethodHeaderQueryParams(lhs, rhs *dag.Route) bool {
 		pair[0] = lhsHeaderMatchConditions[i]
 		pair[1] = rhsHeaderMatchConditions[i]
 
-		if headerMatchConditionSorter(pair).Less(0, 1) {
+		headerSorter := headerMatchConditionSorter(pair)
+		if headerSorter.Less(0, 1) {
 			return true
+		}
+		if headerSorter.Less(1, 0) {
+			return false
 		}
 	}
 
@@ -276,8 +280,12 @@ func compareRoutesByMethodHeaderQueryParams(lhs, rhs *dag.Route) bool {
 		qPair[0] = lhs.QueryParamMatchConditions[i]
 		qPair[1] = rhs.QueryParamMatchConditions[i]
 
-		if queryParamMatchConditionSorter(qPair).Less(0, 1) {
+		queryParamSorter := queryParamMatchConditionSorter(qPair)
+		if queryParamSorter.Less(0, 1) {
 			return true
+		}
+		if queryParamSorter.Less(1, 0) {
+			return false
 		}
 	}
 
