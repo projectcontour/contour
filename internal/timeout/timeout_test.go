@@ -115,6 +115,11 @@ func TestParseMaxAge(t *testing.T) {
 			want:     DefaultSetting(),
 			wantErr:  true,
 		},
+		"negative": {
+			duration: "-10s",
+			want:     DefaultSetting(),
+			wantErr:  true,
+		},
 	}
 
 	for name, tc := range tests {

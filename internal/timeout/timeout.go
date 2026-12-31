@@ -126,6 +126,9 @@ func ParseMaxAge(timeout string) (Setting, error) {
 	if err != nil {
 		return Setting{}, fmt.Errorf("unable to parse timeout string %q: %w", timeout, err)
 	}
+	if d < 0 {
+		return Setting{}, fmt.Errorf("invalid timeout string %q: duration must not be negative", timeout)
+	}
 	if d == 0 {
 		return DisabledSetting(), nil
 	}
