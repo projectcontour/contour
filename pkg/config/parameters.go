@@ -331,7 +331,7 @@ func (t TimeoutParameters) Validate() error {
 		case "", "infinity", "infinite":
 			return nil
 		default:
-			_, err := time.ParseDuration(str)
+			d, err := time.ParseDuration(str); if err == nil && d < 0 { err = fmt.Errorf("timeout %q must not be negative", str) }
 			return err
 		}
 	}
