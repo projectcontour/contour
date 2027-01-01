@@ -207,6 +207,7 @@ func TestValidateHTTPVersionType(t *testing.T) {
 
 func TestValidateTimeoutParams(t *testing.T) {
 	require.NoError(t, TimeoutParameters{}.Validate())
+	require.EqualError(t, TimeoutParameters{ConnectTimeout: "-1s"}.Validate(), "invalid connect timeout \"-1s\": timeout \"-1s\" must not be negative")
 	require.NoError(t, TimeoutParameters{
 		RequestTimeout:                "infinite",
 		ConnectionIdleTimeout:         "infinite",
