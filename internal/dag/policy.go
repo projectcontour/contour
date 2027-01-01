@@ -16,6 +16,7 @@ package dag
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"regexp"
 	"strings"
@@ -557,6 +558,14 @@ func httpHealthCheckPolicy(hc *contour_v1.HTTPHealthCheckPolicy) (*HTTPHealthChe
 
 	if hc.PanicThreshold > 100 {
 		return nil, errors.New("invalid panic threshold: must be in the range [0, 100]")
+	}
+
+	if hc.UnhealthyThresholdCount < 0 || hc.UnhealthyThresholdCount > math.MaxUint32 {
+		return nil, fmt.Errorf("invalid unhealthy threshold count: must be in the range [0, %d]", math.MaxUint32)
+	}
+
+	if hc.HealthyThresholdCount < 0 || hc.HealthyThresholdCount > math.MaxUint32 {
+		return nil, fmt.Errorf("invalid healthy threshold count: must be in the range [0, %d]", math.MaxUint32)
 	}
 
 	return &HTTPHealthCheckPolicy{

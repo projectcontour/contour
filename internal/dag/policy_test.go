@@ -1726,3 +1726,69 @@ func TestHeadersPolicyRoute(t *testing.T) {
 		})
 	}
 }
+
+func TestHTTPHealthCheckPolicyThresholdCounts(t *testing.T) {
+	tests := map[string]struct {
+		hc      *contour_v1.HTTPHealthCheckPolicy
+		want    *HTTPHealthCheckPolicy
+		wantErr string
+	}{
+		"nil policy": {
+			hc:   nil,
+			want: nil,
+		},
+		"counts within range": {
+			hc: &contour_v1.HTTPHealthCheckPolicy{
+				Path:                    "/healthz",
+				UnhealthyThresholdCount: 3,
+				HealthyThresholdCount:   2,
+			},
+			want: &HTTPHealthCheckPolicy{
+				Path:               "/healthz",
+				UnhealthyThreshold: 3,
+				HealthyThreshold:   2,
+			},
+		},
+		"counts at the uint32 maximum": {
+			hc: &contour_v1.HTTPHealthCheckPolicy{
+				UnhealthyThresholdCount: 4294967295,
+				HealthyThresholdCount:   4294967295,
+			},
+			want: &HTTPHealthCheckPolicy{
+				UnhealthyThreshold: 4294967295,
+				HealthyThreshold:   4294967295,
+			},
+		},
+		"unhealthy count above the uint32 range": {
+			hc: &contour_v1.HTTPHealthCheckPolicy{
+				UnhealthyThresholdCount: 4294967297,
+			},
+			wantErr: "invalid unhealthy threshold count",
+		},
+		"healthy count above the uint32 range": {
+			hc: &contour_v1.HTTPHealthCheckPolicy{
+				HealthyThresholdCount: 4294967296,
+			},
+			wantErr: "invalid healthy threshold count",
+		},
+		"negative unhealthy count": {
+			hc: &contour_v1.HTTPHealthCheckPolicy{
+				UnhealthyThresholdCount: -1,
+			},
+			wantErr: "invalid unhealthy threshold count",
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			got, err := httpHealthCheckPolicy(tc.hc)
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				assert.Nil(t, got)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
