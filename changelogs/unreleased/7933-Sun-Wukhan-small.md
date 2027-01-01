@@ -1,0 +1,1 @@
+HTTPProxy HTTP health check threshold counts are now validated when the DAG is built: a count outside the range [0, 4294967295] is rejected with an error instead of silently wrapping when converted to uint32.
