@@ -28,6 +28,19 @@ import (
 	"github.com/projectcontour/contour/internal/timeout"
 )
 
+func TestSlowStartConfigRejectsZeroValues(t *testing.T) {
+	for name, policy := range map[string]*contour_v1.SlowStartPolicy{
+		"zero window":     {Window: "0s", Aggression: "1.5"},
+		"zero aggression": {Window: "60s", Aggression: "0"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := slowStartConfig(policy)
+			require.Error(t, err)
+			assert.Nil(t, got)
+		})
+	}
+}
+
 func TestDetermineSNI(t *testing.T) {
 	tests := map[string]struct {
 		routeRequestHeaders   *HeadersPolicy

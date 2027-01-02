@@ -2189,6 +2189,10 @@ func slowStartConfig(slowStart *contour_v1.SlowStartPolicy) (*SlowStartConfig, e
 		}
 	}
 
+		if window <= 0 || aggression <= 0 {
+		return nil, fmt.Errorf("slow start window and aggression must be greater than zero")
+	}
+
 	return &SlowStartConfig{
 		Window:           window,
 		Aggression:       aggression,
