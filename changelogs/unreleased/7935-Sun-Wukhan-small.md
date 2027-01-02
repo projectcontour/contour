@@ -1,0 +1,1 @@
+HTTPProxy local rate limit policies now reject a requests plus burst combination whose sum does not fit in a uint32, instead of silently wrapping and handing Envoy a token bucket smaller than the configured tokens per fill, or even zero.

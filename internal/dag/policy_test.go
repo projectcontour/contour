@@ -733,6 +733,31 @@ func TestRateLimitPolicy(t *testing.T) {
 				},
 			},
 		},
+		"local - requests plus burst at the uint32 maximum": {
+			in: &contour_v1.RateLimitPolicy{
+				Local: &contour_v1.LocalRateLimitPolicy{
+					Requests: 4294967295,
+					Unit:     "second",
+				},
+			},
+			want: &RateLimitPolicy{
+				Local: &LocalRateLimitPolicy{
+					MaxTokens:     4294967295,
+					TokensPerFill: 4294967295,
+					FillInterval:  time.Second,
+				},
+			},
+		},
+		"local - requests plus burst overflows uint32": {
+			in: &contour_v1.RateLimitPolicy{
+				Local: &contour_v1.LocalRateLimitPolicy{
+					Requests: 4294967295,
+					Unit:     "second",
+					Burst:    1,
+				},
+			},
+			wantErr: "invalid requests value 4294967295 and burst value 1 in local rate limit policy: their sum exceeds the maximum token bucket size 4294967295",
+		},
 		"local - custom response status code": {
 			in: &contour_v1.RateLimitPolicy{
 				Local: &contour_v1.LocalRateLimitPolicy{

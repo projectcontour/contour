@@ -16,6 +16,7 @@ package dag
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"regexp"
 	"strings"
@@ -665,8 +666,13 @@ func localRateLimitPolicy(in *contour_v1.LocalRateLimitPolicy) (*LocalRateLimitP
 		return nil, fmt.Errorf("invalid unit %q in local rate limit policy", in.Unit)
 	}
 
+	maxTokens := uint64(in.Requests) + uint64(in.Burst)
+	if maxTokens > math.MaxUint32 {
+		return nil, fmt.Errorf("invalid requests value %d and burst value %d in local rate limit policy: their sum exceeds the maximum token bucket size %d", in.Requests, in.Burst, math.MaxUint32)
+	}
+
 	res := &LocalRateLimitPolicy{
-		MaxTokens:          in.Requests + in.Burst,
+		MaxTokens:          uint32(maxTokens),
 		TokensPerFill:      in.Requests,
 		FillInterval:       fillInterval,
 		ResponseStatusCode: in.ResponseStatusCode,
