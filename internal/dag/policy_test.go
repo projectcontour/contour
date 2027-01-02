@@ -189,6 +189,21 @@ func TestRetryPolicy(t *testing.T) {
 			},
 			wantErr: true,
 		},
+		"retry count at the uint32 maximum": {
+			rp: &contour_v1.RetryPolicy{
+				NumRetries: 4294967295,
+			},
+			want: &RetryPolicy{
+				RetryOn:    "5xx",
+				NumRetries: 4294967295,
+			},
+		},
+		"retry count above the uint32 maximum": {
+			rp: &contour_v1.RetryPolicy{
+				NumRetries: 4294967296,
+			},
+			wantErr: true,
+		},
 		"retry on": {
 			rp: &contour_v1.RetryPolicy{
 				RetryOn: []contour_v1.RetryOn{"gateway-error", "connect-failure"},
@@ -732,6 +747,31 @@ func TestRateLimitPolicy(t *testing.T) {
 					FillInterval:  time.Second,
 				},
 			},
+		},
+		"local - requests plus burst at the uint32 maximum": {
+			in: &contour_v1.RateLimitPolicy{
+				Local: &contour_v1.LocalRateLimitPolicy{
+					Requests: 4294967295,
+					Unit:     "second",
+				},
+			},
+			want: &RateLimitPolicy{
+				Local: &LocalRateLimitPolicy{
+					MaxTokens:     4294967295,
+					TokensPerFill: 4294967295,
+					FillInterval:  time.Second,
+				},
+			},
+		},
+		"local - requests plus burst overflows uint32": {
+			in: &contour_v1.RateLimitPolicy{
+				Local: &contour_v1.LocalRateLimitPolicy{
+					Requests: 4294967295,
+					Unit:     "second",
+					Burst:    1,
+				},
+			},
+			wantErr: "invalid requests value 4294967295 and burst value 1 in local rate limit policy: their sum exceeds the maximum token bucket size 4294967295",
 		},
 		"local - custom response status code": {
 			in: &contour_v1.RateLimitPolicy{
